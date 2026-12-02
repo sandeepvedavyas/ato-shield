@@ -6,7 +6,7 @@ Accepted.
 
 ## Context
 
-A dealer email is public on a marketplace. If N failures disable the account, an attacker who never learns the password can still lock the dealer out. The September 2026 Gera pattern includes credential stuffing before any successful sign-in.
+A dealer email is public on a marketplace. If N failures disable the account, an attacker who never learns the password can still lock the dealer out. The credential-stuffing-to-payout-fraud attack scenario includes credential stuffing before any successful sign-in.
 
 ## Decision
 

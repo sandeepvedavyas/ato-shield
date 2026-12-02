@@ -11,7 +11,7 @@ Step-up is how a correct password becomes a dealer session when the risk decisio
 
 `sessions.step_up_until` is set only by `SessionActivation.activate`, which runs after OTP or passkey success. A low-risk login calls `establish` and leaves `step_up_until` null. Sensitive routes call `StepUpService.requireFresh`, which demands `step_up_until` strictly after now.
 
-So a dealer who just signed in from Gera with score 0 still gets `403 STEP_UP_REQUIRED` on an IBAN change until they complete a challenge.
+So a dealer who just signed in from Home City with score 0 still gets `403 STEP_UP_REQUIRED` on an IBAN change until they complete a challenge.
 
 ## Email OTP
 
@@ -82,4 +82,4 @@ The flag is read only when choosing methods for `issueOtp`. It does not remove t
 | `ato.stepup.verified` | `method` `EMAIL_OTP` or `PASSKEY`, `result` `success` or `failed` |
 | `ato.sensitive.blocked` | `action=FRESH_STEP_UP` when `requireFresh` fails |
 
-The demo issued two OTPs (`ato_stepup_issued_total` 2): one for the Brazil login and one the owner started with purpose `PAYOUT_IBAN`. The attacker's verify was the wrong code `000000` and returned `401 STEP_UP_FAILED`.
+The demo issued two OTPs (`ato_stepup_issued_total` 2): one for the remote-region login and one the owner started with purpose `PAYOUT_IBAN`. The attacker's verify was the wrong code `000000` and returned `401 STEP_UP_FAILED`.

@@ -1,6 +1,6 @@
 # Threat model
 
-ato-shield defends a small dealer marketplace. The motivating pattern is the September 2026 takeover of a mobile.de dealer account in Gera: a dealer login is taken over and then used to abuse the marketplace. This document does not name a person, cite a police report, or state a loss amount for that incident. It models the pattern the code actually implements controls for.
+ato-shield defends a seller account on a large online marketplace. The motivating pattern is a credential-stuffing-to-payout-fraud attack scenario: a seller login is taken over and then used to abuse the marketplace. This document does not name a person, cite a police report, or state a loss amount. It models the pattern the code actually implements controls for.
 
 ## Assets
 
@@ -17,7 +17,7 @@ ato-shield defends a small dealer marketplace. The motivating pattern is the Sep
 
 ## Actors
 
-- **Dealer.** Owns the password, the mailbox, and usually one browser fingerprint. City and country are whatever they typed at registration. The demo dealer is in Gera, country `DE`.
+- **Dealer.** Owns the password, the mailbox, and usually one browser fingerprint. City and country are whatever they typed at registration. The demo dealer is in Home City, country `XX`.
 - **Credential stuffer.** Many usernames from one IP. Measured in the demo as 12 addresses from `198.51.100.50`.
 - **Password sprayer.** One dealer email, many guesses, from one IP. Measured as four wrong passwords then a `429` from `198.51.100.60`.
 - **Takeover operator.** Has a correct password and a new device in another country. Measured as fingerprint `stolen-phone` from `198.51.100.77`.
@@ -177,8 +177,8 @@ flowchart TD
 
 ## Non-goals
 
-- A production marketplace, a payout rail, or a substitute for mobile.de.
-- A MaxMind database, a commercial IP-reputation feed, or a browser-automated passkey in `scripts/demo.sh`.
+- A production marketplace, a payout rail, or a substitute for a large online marketplace.
+- A commercial GeoIP database, a commercial IP-reputation feed, or a browser-automated passkey in `scripts/demo.sh`.
 - Customer SSO, KYC, or a case-management queue for support. The summary endpoint is the signed-in dealer reading their own account.
 - Multi-primary audit locking or a Kafka cluster with replication above 1. Topics are created with replication factor 1.
 - Binding a step-up ceremony to a single action name.

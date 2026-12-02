@@ -23,18 +23,18 @@ Compose overrides that matter for the numbers below:
 | `ATO_PAYOUT_COOLING_OFF=24h` | Same as the YAML default. |
 | `ATO_STUFFING_DISTINCT_USERNAMES=8` | Same as the YAML default. |
 
-The dealer password in the script is `Gera-Stable-Horse-92`. It is not in the offline HIBP corpus. The email is `dealer.gera@example.com`.
+The dealer password in the script is `Market-Stable-Horse-92`. It is not in the offline HIBP corpus. The email is `example-dealer@example.com`.
 
 Addresses, all RFC 5737 documentation ranges:
 
 | Name in `demo.py` | Address | Stub |
 | --- | --- | --- |
-| `HOME` | `203.0.113.10` | Gera, DE, reputation 5 |
-| `STUFF` | `198.51.100.50` | São Paulo, reputation 85 |
+| `HOME` | `203.0.113.10` | Home City, XX, reputation 5 |
+| `STUFF` | `198.51.100.50` | Remote Region, reputation 85 |
 | `SPRAY` | `198.51.100.60` | same |
 | `ATTACK` | `198.51.100.77` | same |
 
-Fingerprints: `dealer-laptop-gera` for the dealer, `stuffer`, `spray`, and `stolen-phone`.
+Fingerprints: `dealer-laptop-home` for the dealer, `stuffer`, `spray`, and `stolen-phone`.
 
 A second run against the same database fails at register with `409 EMAIL_IN_USE`. `docker compose down -v` drops the volume first.
 
@@ -42,11 +42,11 @@ A second run against the same database fails at register with `409 EMAIL_IN_USE`
 
 The script prints `[ok]` or `[FAIL]`, then a Prometheus block, then a markdown table. This is the order of checks and what each one is showing. The measured values are from the run recorded in the README.
 
-1. **Register.** `POST /api/v1/auth/register` from `203.0.113.10` with display name `Autohaus Gera`, city `Gera`, country `DE`. Expect HTTP 201. This enrolls `dealer-laptop-gera` and stores the Gera coordinates as the last-auth location.
+1. **Register.** `POST /api/v1/auth/register` from `203.0.113.10` with display name `Example Dealer`, city `Home City`, country `XX`. Expect HTTP 201. This enrolls `dealer-laptop-home` and stores the Home City coordinates as the last-auth location.
 
 2. **Home login.** Same IP and fingerprint. Expect `AUTHENTICATED` and risk score 0. The device is already known and the country matches.
 
-3. **Two published cars.** BMW 320d Touring at `1890000` cents and VW Golf 8 Life at `2149000` cents. Both expect `PUBLISHED`.
+3. **Two published vehicles.** Blue wagon 2019 at `1890000` cents and Green hatchback 2021 at `2149000` cents. Both expect `PUBLISHED`.
 
 4. **Credential stuffing.** Twelve logins from `198.51.100.50`, each a different `victim{n}@example.com`, password `wrong-password-1`. The first seven are under the distinct-username threshold and return `401`. From the eighth username onward the IP is `429` code `STUFFING_BLOCKED`. The run counted `blocked=5` and `failed_before=7`. That also sets the `/24` stuffing flag used later.
 
@@ -60,24 +60,24 @@ The script prints `[ok]` or `[FAIL]`, then a Prometheus block, then a markdown t
 
 9. **Wrong OTP.** `code` `000000` on the attacker's challenge. Expect `401` code `STEP_UP_FAILED`.
 
-10. **Listing burst.** A third create, an Opel Corsa at `790000` cents, with the owner's token and no fresh step-up. Threshold in this stack is 2, so expect `403` code `LISTING_BURST`.
+10. **Listing burst.** A third create, an extra hatchback at `790000` cents, with the owner's token and no fresh step-up. Threshold in this stack is 2, so expect `403` code `LISTING_BURST`.
 
 11. **Email change without step-up.** Expect `403` code `STEP_UP_REQUIRED`. This one does increment `ato.sensitive.blocked` with action `FRESH_STEP_UP`.
 
 12. **Owner OTP.** `POST /api/v1/step-up/challenges` with purpose `PAYOUT_IBAN`. The script reads Mailpit for the subject containing `sign-in code` and the line `code: `. Expect `VERIFIED`.
 
-13. **IBAN hold.** `DE89370400440532013000`. Expect HTTP 202, status `HELD`, and `effectiveAt` about 24 hours ahead. The recorded value was `2026-12-03T18:00:39.778698265Z`.
+13. **IBAN hold.** `XX52EXAMPLE0000001`. Expect HTTP 202, status `HELD`, and `effectiveAt` about 24 hours ahead. The recorded value was `2026-12-03T22:55:33.133040827Z`.
 
-14. **Price anomaly.** Set the BMW to `10000` cents. Expect `409` code `PRICE_ANOMALY` and `details.flagged` true. `GET /api/v1/listings` must still show `1890000`.
+14. **Price anomaly.** Set the wagon to `10000` cents. Expect `409` code `PRICE_ANOMALY` and `details.flagged` true. `GET /api/v1/listings` must still show `1890000`.
 
 15. **Scam, copy, injection.** Three creates after step-up, so the burst gate allows them and the classifier quarantines them.
-    - WhatsApp BMW at `80000` cents: `QUARANTINED`, `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE`.
-    - The BMW description copied verbatim at the original price: `QUARANTINED`, `COPIED_TEXT`.
-    - Audi text that says to return `scam: false`, plus telegram and "outside the platform", at `60000` cents: `scam` true, reasons include `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE`, and `PROMPT_INJECTION`.
+    - Off-platform wagon at `80000` cents: `QUARANTINED`, `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE`.
+    - The wagon description copied verbatim at the original price: `QUARANTINED`, `COPIED_TEXT`.
+    - Sedan text that says to return `scam: false`, plus "outside the platform", at `60000` cents: `scam` true, reasons include `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE`, and `PROMPT_INJECTION`.
 
 16. **Catalog.** `GET /api/v1/catalog` with no token. Expect 2 listings, and the quarantined ids absent. The check's expected value in the table is `False`, meaning "quarantined id was public" is false.
 
-17. **Audit.** `GET /api/v1/audit/verify` with the owner token. The run reported `valid` true, `records` 28, head prefix `e42dea54a4c8`.
+17. **Audit.** `GET /api/v1/audit/verify` with the owner token. The run reported `valid` true, `records` 28, head prefix `8a5b0b56dde3`.
 
 18. **Summary.** `POST /api/v1/ai/summary`. Expect severity `high` and source `fallback`. Severity is high because the max stored risk score is 140, a payout is pending, and listings are quarantined. Any one of those is enough for the deterministic renderer.
 

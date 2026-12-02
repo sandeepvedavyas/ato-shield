@@ -3,7 +3,7 @@ package com.atoshield.config
 import com.atoshield.ai.DeterministicLlmClient
 import com.atoshield.ai.LlmClient
 import com.atoshield.ai.LlmOutputValidator
-import com.atoshield.ai.OpenAiCompatibleClient
+import com.atoshield.ai.ChatCompletionsClient
 import com.atoshield.ai.RoutingLlmClient
 import com.atoshield.auth.DelayExecutor
 import com.atoshield.metrics.SecurityMetrics
@@ -65,7 +65,7 @@ class AppConfig {
                 .defaultHeader("Authorization", "Bearer ${properties.ai.apiKey}")
                 .requestFactory(factory)
                 .build()
-            OpenAiCompatibleClient(rest, properties.ai.model)
+            ChatCompletionsClient(rest, properties.ai.model)
         } else {
             null
         }

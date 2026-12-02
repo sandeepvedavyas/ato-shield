@@ -24,12 +24,12 @@ Client IP for risk and Redis keys: header `X-Client-Ip` when `ato.trust-client-i
 
 ```json
 {
-  "email": "dealer.gera@example.com",
-  "password": "Gera-Stable-Horse-92",
-  "displayName": "Autohaus Gera",
-  "city": "Gera",
-  "country": "DE",
-  "deviceFingerprint": "dealer-laptop-gera"
+  "email": "example-dealer@example.com",
+  "password": "Market-Stable-Horse-92",
+  "displayName": "Example Dealer",
+  "city": "Home City",
+  "country": "XX",
+  "deviceFingerprint": "dealer-laptop-home"
 }
 ```
 
@@ -43,9 +43,9 @@ Client IP for risk and Redis keys: header `X-Client-Ip` when `ato.trust-client-i
 
 ```json
 {
-  "email": "dealer.gera@example.com",
-  "password": "Gera-Stable-Horse-92",
-  "deviceFingerprint": "dealer-laptop-gera"
+  "email": "example-dealer@example.com",
+  "password": "Market-Stable-Horse-92",
+  "deviceFingerprint": "dealer-laptop-home"
 }
 ```
 
@@ -106,7 +106,7 @@ Both require a dealer session with `step_up_until` in the future. Otherwise `403
 ### `POST /api/v1/account/email`
 
 ```json
-{"email": "other.gera@example.com"}
+{"email": "other-dealer@example.com"}
 ```
 
 `200` `{"status":"UPDATED"}`. `400 VALIDATION`. `409 EMAIL_IN_USE`.
@@ -114,7 +114,7 @@ Both require a dealer session with `step_up_until` in the future. Otherwise `403
 ### `POST /api/v1/account/password`
 
 ```json
-{"currentPassword": "Gera-Stable-Horse-92", "newPassword": "Another-Horse-92"}
+{"currentPassword": "Market-Stable-Horse-92", "newPassword": "Another-Horse-92"}
 ```
 
 `newPassword` length 12 to 200. `200` `{"status":"UPDATED"}`. `401 BAD_CREDENTIALS` when the current password does not match. `400 WEAK_PASSWORD`. `422 PWNED_PASSWORD`. `503 HIBP_UNAVAILABLE` in remote mode when the range call fails.
@@ -127,8 +127,8 @@ Dealer session unless noted.
 
 ```json
 {
-  "title": "BMW 320d Touring",
-  "description": "EZ 2019, 98000 km.",
+  "title": "Blue wagon 2019",
+  "description": "Registered 2019, 98000 km.",
   "priceCents": 1890000,
   "currency": "EUR"
 }
@@ -141,7 +141,7 @@ Dealer session unless noted.
 ```json
 {
   "id": "uuid",
-  "title": "BMW 320d Touring",
+  "title": "Blue wagon 2019",
   "description": "...",
   "priceCents": 1890000,
   "currency": "EUR",
@@ -177,7 +177,7 @@ Fresh step-up required.
 Fresh step-up required.
 
 ```json
-{"iban": "DE89 3704 0044 0532 0130 00"}
+{"iban": "XX52 EXAMPLE 0000001"}
 ```
 
 `202`:
@@ -186,8 +186,8 @@ Fresh step-up required.
 {
   "status": "HELD",
   "currentIban": null,
-  "pendingIban": "DE89370400440532013000",
-  "effectiveAt": "2026-12-03T18:00:39.778698265Z"
+  "pendingIban": "XX52EXAMPLE0000001",
+  "effectiveAt": "2026-12-03T22:55:33.133040827Z"
 }
 ```
 
@@ -210,7 +210,7 @@ Up to 100 rows for the caller, newest first:
   "action": "USER_REGISTERED",
   "resourceType": "user",
   "resourceId": "uuid",
-  "payload": "{\"city\":\"Gera\",\"country\":\"DE\"}"
+  "payload": "{\"city\":\"Home City\",\"country\":\"XX\"}"
 }]
 ```
 
@@ -219,7 +219,7 @@ Up to 100 rows for the caller, newest first:
 ### `GET /api/v1/audit/verify`
 
 ```json
-{"valid": true, "records": 28, "headHash": "e42dea54a4c8...", "brokenAt": null}
+{"valid": true, "records": 28, "headHash": "8a5b0b56dde3...", "brokenAt": null}
 ```
 
 `headHash` is the full 64-character hex digest. The demo script prints the first 12 characters only.

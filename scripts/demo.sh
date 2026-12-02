@@ -8,5 +8,5 @@ echo "==> building the jar"
 echo "==> starting compose"
 docker compose up -d --build --wait
 
-echo "==> replaying the Gera scenario"
+echo "==> replaying the credential-stuffing-to-payout-fraud attack scenario"
 python3 scripts/demo.py

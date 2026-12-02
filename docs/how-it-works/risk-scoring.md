@@ -39,10 +39,10 @@ The score is the sum of the signal weights that fired. It is not capped.
 
 | Prefix | Country | City | Latitude | Longitude | Known |
 | --- | --- | --- | --- | --- | --- |
-| `203.0.113.` | DE | Gera | 50.8806 | 12.0819 | true |
-| `198.51.100.` | BR | Sao Paulo | -23.5505 | -46.6333 | true |
-| `192.0.2.` | US | Newark | 40.7357 | -74.1724 | true |
-| `10.` or `127.0.0.1` or `::1` | DE | Gera | 50.8806 | 12.0819 | true |
+| `203.0.113.` | XX | Home City | 15.25 | 15.25 | true |
+| `198.51.100.` | YY | Remote Region | -55.75 | -140.25 | true |
+| `192.0.2.` | QQ | Other Region | 45.5 | -20.5 | true |
+| `10.` or `127.0.0.1` or `::1` | XX | Home City | 15.25 | 15.25 | true |
 | anything else | ZZ | Unknown | 0.0 | 0.0 | false |
 
 `StubIpReputation.score`: `198.51.100.` is 85, `192.0.2.` is 45, every other address is 5. 85 maps to `IP_REPUTATION_HIGH`. 45 maps to `IP_REPUTATION_MED`. 5 adds no reputation signal.
@@ -51,7 +51,7 @@ Distance uses a haversine with earth radius 6371 km.
 
 ## The demo score
 
-The measured Brazil login returned score 140 and the five signals `NEW_DEVICE`, `NEW_COUNTRY`, `IMPOSSIBLE_TRAVEL`, `IP_REPUTATION_HIGH`, `SUBNET_STUFFING`. Those weights are 30 + 35 + 40 + 20 + 15. The home login on `203.0.113.10` with the enrolled fingerprint returned score 0 and `AUTHENTICATED`.
+The measured remote-region login returned score 140 and the five signals `NEW_DEVICE`, `NEW_COUNTRY`, `IMPOSSIBLE_TRAVEL`, `IP_REPUTATION_HIGH`, `SUBNET_STUFFING`. Those weights are 30 + 35 + 40 + 20 + 15. The home login on `203.0.113.10` with the enrolled fingerprint returned score 0 and `AUTHENTICATED`.
 
 ## Config
 

@@ -14,4 +14,4 @@ A phished OTP or a stolen mailbox defeats email step-up. The payout account is t
 
 ## Consequences
 
-The demo received HTTP 202, status `HELD`, `effectiveAt` `2026-12-03T18:00:39.778698265Z`. The live `payout_iban` stayed empty until the scheduler runs, which the script does not wait for. There is no manual "release now" endpoint.
+The demo received HTTP 202, status `HELD`, `effectiveAt` `2026-12-03T22:55:33.133040827Z`. The live `payout_iban` stayed empty until the scheduler runs, which the script does not wait for. There is no manual "release now" endpoint.

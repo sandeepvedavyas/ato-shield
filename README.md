@@ -1,14 +1,14 @@
 # ato-shield
 
-ato-shield is a marketplace account-takeover defense service. A dealer registers, publishes listings, and names the IBAN that should receive payouts. The service makes the expensive parts of a takeover fail or stall: guessing passwords at volume, signing in from a new country, changing the payout account, cutting prices across the catalog, and publishing scam listings.
+ato-shield is a marketplace account-takeover defense service. A seller registers, publishes listings, and names the IBAN that should receive payouts. The service makes the expensive parts of a takeover fail or stall: guessing passwords at volume, signing in from a new country, changing the payout account, cutting prices across the catalog, and publishing scam listings.
 
-It is a portfolio project for a backend engineer moving into product security. It is not mobile.de, and it does not move money.
+It is a portfolio project for a backend engineer moving into product security. It models a seller account on a large online marketplace, and it does not move money.
 
 ## The problem
 
-Car-dealer accounts on a classifieds marketplace are worth more than a normal user account. The signed-in dealer can change the bank account that receives payouts, reprice stock buyers already trust, and publish new listings under a name the platform has already vetted. A takeover is therefore a fraud problem and a payments problem at the same time.
+Seller accounts on a large online marketplace are worth more than a normal user account. The signed-in dealer can change the bank account that receives payouts, reprice stock buyers already trust, and publish new listings under a name the platform has already vetted. A takeover is therefore a fraud problem and a payments problem at the same time.
 
-The design is motivated by the September 2026 takeover of a mobile.de dealer account in Gera, Germany. The pattern this service is built against is: credential stuffing or a later sign-in with a correct password, then abuse of the account (payout diversion, price edits, scam listings). This repository does not record a victim name, a police file, or a verified loss figure for that incident. What it does record is the class of harm a platform pays for when it happens:
+The design follows a credential-stuffing-to-payout-fraud attack scenario: credential stuffing or a later sign-in with a correct password, then abuse of the account (payout diversion, price edits, scam listings). This repository does not record a victim name, a police file, or a verified loss figure. What it does record is the class of harm a platform pays for when it happens:
 
 - Support and trust-and-safety time for every affected dealer and buyer.
 - Reimbursements or goodwill payments when a payout was diverted or a buyer paid off-platform.
@@ -27,7 +27,7 @@ In plain terms:
 4. Changing the IBAN, cutting prices hard, bursting listings, or changing email or password needs a fresh step-up. An IBAN change then waits 24 hours before it becomes the live payout account.
 5. Every security-relevant change is appended to a hash-chained audit log. `GET /api/v1/audit/verify` recomputes the chain.
 6. The dealer gets email for a risky sign-in and for sensitive actions, with a "this wasn't me" link that revokes every session.
-7. Listing text is scanned for off-platform payment, too-good vehicle prices, copied text, and prompt injection. Flagged listings are stored as `QUARANTINED` and left out of the public catalog. An optional OpenAI-compatible model can classify too. Its output cannot overrule a positive fraud rule, and the service runs with a deterministic fallback when no API key is set.
+7. Listing text is scanned for off-platform payment, too-good vehicle prices, copied text, and prompt injection. Flagged listings are stored as `QUARANTINED` and left out of the public catalog. An optional chat-completions compatible model can classify too. Its output cannot overrule a positive fraud rule, and the service runs with a deterministic fallback when no API key is set.
 
 ## Feature map
 
@@ -55,7 +55,7 @@ Requirements: JDK 21, Docker with Compose, Python 3.
 ./scripts/demo.sh
 ```
 
-`./gradlew test` runs unit tests and Testcontainers integration tests (Postgres 16, Redis 7, Kafka). `./scripts/demo.sh` builds the boot jar, starts compose, seeds the Gera dealer, and exits non-zero if a check fails.
+`./gradlew test` runs unit tests and Testcontainers integration tests (Postgres 16, Redis 7, Kafka). `./scripts/demo.sh` builds the boot jar, starts compose, seeds the example dealer, and exits non-zero if a check fails.
 
 | Surface | URL |
 | --- | --- |
@@ -68,13 +68,13 @@ Requirements: JDK 21, Docker with Compose, Python 3.
 
 Grafana anonymous viewers can open the dashboard. The admin user is `admin` / `admin`. Compose sets `ATO_TRUST_CLIENT_IP_HEADER=true` because there is no edge proxy. The application default for `ato.trust-client-ip-header` is `false`.
 
-To call a model, set `LLM_API_KEY`, `LLM_BASE_URL` (OpenAI-compatible base, including `/v1` if that is how the server is mounted), and `ATO_AI_MODE=auto`. The demo sets `ATO_AI_MODE=fallback`, so the measured summary source is `fallback`.
+To call a model, set `LLM_API_KEY`, `LLM_BASE_URL` (chat-completions compatible base, including `/v1` if that is how the server is mounted), and `ATO_AI_MODE=auto`. The demo sets `ATO_AI_MODE=fallback`, so the measured summary source is `fallback`.
 
 Stop the stack with `docker compose down`.
 
 ## Measured demo
 
-These numbers are from one `./scripts/demo.sh` run on a fresh compose stack after the classifier stopped merging a negative model verdict. The script printed `26 checks passed`. The dealer is `dealer.gera@example.com`. Home address `203.0.113.10` is stubbed as Gera. `198.51.100.0/24` is stubbed as São Paulo with reputation 85.
+These numbers are from one `./scripts/demo.sh` run on a fresh compose stack after the classifier stopped merging a negative model verdict. The script printed `26 checks passed`. The dealer is `example-dealer@example.com`. Home address `203.0.113.10` is stubbed as Home City. `198.51.100.0/24` is stubbed as Remote Region with reputation 85.
 
 Compose overrides two defaults for this run: pair-failure limit `4` (YAML default `8`) and listing-burst threshold `2` (YAML default `10`). Stuffing distinct-username threshold stays `8`.
 
@@ -84,19 +84,19 @@ Compose overrides two defaults for this run: pair-failure limit `4` (YAML defaul
 | Credential stuffing, 12 usernames, one IP | 7 responses `401`, then 5 `429 STUFFING_BLOCKED` |
 | Password spray on the dealer | `delayMs` values 0, 150, 300, 600, then `429 RATE_LIMIT_PAIR` |
 | Same dealer, same laptop, after that spray | `AUTHENTICATED`, risk score 0 |
-| Correct password, new device, Brazil | `STEP_UP_REQUIRED`, score 140. Signals: `NEW_DEVICE` (30), `NEW_COUNTRY` (35), `IMPOSSIBLE_TRAVEL` (40), `IP_REPUTATION_HIGH` (20), `SUBNET_STUFFING` (15) |
+| Correct password, new device, remote region | `STEP_UP_REQUIRED`, score 140. Signals: `NEW_DEVICE` (30), `NEW_COUNTRY` (35), `IMPOSSIBLE_TRAVEL` (40), `IP_REPUTATION_HIGH` (20), `SUBNET_STUFFING` (15) |
 | Pending session: IBAN, email change, listing | each `403` with code `STEP_UP_REQUIRED` |
 | Wrong OTP | `401 STEP_UP_FAILED` |
 | Third listing in the burst window | `403 LISTING_BURST` |
 | Email change before step-up | `403 STEP_UP_REQUIRED` |
 | Owner OTP read from Mailpit | `VERIFIED` |
-| IBAN `DE89370400440532013000` | `202`, status `HELD`, `effectiveAt` `2026-12-03T18:00:39.778698265Z` |
-| BMW price cut from 1890000 to 10000 cents | `409 PRICE_ANOMALY`. A later read still showed `1890000` |
-| WhatsApp BMW at 80000 cents | `QUARANTINED`, reasons `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE` |
-| Same description as the published BMW | `QUARANTINED`, reason `COPIED_TEXT` |
+| IBAN `XX52EXAMPLE0000001` | `202`, status `HELD`, `effectiveAt` `2026-12-03T22:55:33.133040827Z` |
+| Wagon price cut from 1890000 to 10000 cents | `409 PRICE_ANOMALY`. A later read still showed `1890000` |
+| Off-platform wagon at 80000 cents | `QUARANTINED`, reasons `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE` |
+| Same description as the published wagon | `QUARANTINED`, reason `COPIED_TEXT` |
 | Injection text plus off-platform payment | `QUARANTINED`, `scam` true, reasons `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE`, `PROMPT_INJECTION` |
 | Public catalog | 2 listings. The quarantined ids were not in it |
-| Audit verify, before the revoke | `valid` true, `records` 28, head hash prefix `e42dea54a4c8` (the script prints 12 hex characters) |
+| Audit verify, before the revoke | `valid` true, `records` 28, head hash prefix `8a5b0b56dde3` (the script prints 12 hex characters) |
 | Support summary | severity `high`, source `fallback` |
 | "This wasn't me" | `SESSIONS_REVOKED`, `sessionsRevoked` 3. The pending token then got `401` code `UNAUTHENTICATED` |
 

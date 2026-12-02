@@ -73,22 +73,22 @@ class PolicyTests {
     }
 
     @Test
-    fun geraToSaoPauloIsImpossibleAMinuteLater() {
-        val km = GeoMath.kilometers(50.8806, 12.0819, -23.5505, -46.6333)
+    fun homeCityToRemoteRegionIsImpossibleAMinuteLater() {
+        val km = GeoMath.kilometers(15.25, 15.25, -55.75, -140.25)
         assertTrue(km > 9000)
         val now = Instant.parse("2026-09-15T08:01:00Z")
         val result = RiskScorer.score(
             RiskInput(
-                accountCountry = "DE",
-                currentCountry = "BR",
+                accountCountry = "XX",
+                currentCountry = "YY",
                 currentKnown = true,
-                currentLat = -23.5505,
-                currentLon = -46.6333,
+                currentLat = -55.75,
+                currentLon = -140.25,
                 deviceKnown = false,
                 hasAnyDevice = true,
-                previousCountry = "DE",
-                previousLat = 50.8806,
-                previousLon = 12.0819,
+                previousCountry = "XX",
+                previousLat = 15.25,
+                previousLon = 15.25,
                 previousAt = Instant.parse("2026-09-15T08:00:00Z"),
                 now = now,
                 ipReputation = 85,
@@ -110,19 +110,19 @@ class PolicyTests {
     }
 
     @Test
-    fun sameDeviceInGeraIsAllowed() {
+    fun sameDeviceInHomeCityIsAllowed() {
         val result = RiskScorer.score(
             RiskInput(
-                accountCountry = "DE",
-                currentCountry = "DE",
+                accountCountry = "XX",
+                currentCountry = "XX",
                 currentKnown = true,
-                currentLat = 50.8806,
-                currentLon = 12.0819,
+                currentLat = 15.25,
+                currentLon = 15.25,
                 deviceKnown = true,
                 hasAnyDevice = true,
-                previousCountry = "DE",
-                previousLat = 50.8806,
-                previousLon = 12.0819,
+                previousCountry = "XX",
+                previousLat = 15.25,
+                previousLon = 15.25,
                 previousAt = Instant.parse("2026-09-15T08:00:00Z"),
                 now = Instant.parse("2026-09-15T08:05:00Z"),
                 ipReputation = 5,
@@ -147,8 +147,8 @@ class PolicyTests {
 
     @Test
     fun ibanChecksumAndPriceDrop() {
-        assertTrue(Iban.isValid("DE89370400440532013000"))
-        assertFalse(Iban.isValid("DE00370400440532013000"))
+        assertTrue(Iban.isValid("XX52EXAMPLE0000001"))
+        assertFalse(Iban.isValid("XX00EXAMPLE0000001"))
         assertTrue(PriceAnomalyPolicy.excessiveDrop(1_890_000, 10_000, 0.5))
         assertFalse(PriceAnomalyPolicy.excessiveDrop(1_890_000, 1_700_000, 0.5))
     }
@@ -163,10 +163,10 @@ class PolicyTests {
     @Test
     fun auditChainDetectsATamperedPayload() {
         val t0 = Instant.parse("2026-09-15T08:00:00Z")
-        val first = row(1, AuditChain.GENESIS, t0, "USER_REGISTERED", """{"city":"Gera"}""")
-        val second = row(2, first.hash, t0.plusSeconds(5), "LOGIN_SUCCEEDED", """{"country":"DE"}""")
+        val first = row(1, AuditChain.GENESIS, t0, "USER_REGISTERED", """{"city":"Home City"}""")
+        val second = row(2, first.hash, t0.plusSeconds(5), "LOGIN_SUCCEEDED", """{"country":"XX"}""")
         assertTrue(AuditChain.verify(listOf(first, second)).valid)
-        val tampered = second.copy(payload = """{"country":"BR"}""")
+        val tampered = second.copy(payload = """{"country":"YY"}""")
         val broken = AuditChain.verify(listOf(first, tampered))
         assertFalse(broken.valid)
         assertEquals(2, broken.brokenAt)
@@ -204,20 +204,20 @@ class PolicyTests {
 
         val offline = OfflinePwnedPasswordChecker()
         assertTrue(offline.check("qwertyuiop12").pwned)
-        assertFalse(offline.check("Gera-Stable-Horse-92").pwned)
+        assertFalse(offline.check("Market-Stable-Horse-92").pwned)
     }
 
     private fun home() = RiskInput(
-        accountCountry = "DE",
-        currentCountry = "DE",
+        accountCountry = "XX",
+        currentCountry = "XX",
         currentKnown = true,
-        currentLat = 50.8806,
-        currentLon = 12.0819,
+        currentLat = 15.25,
+        currentLon = 15.25,
         deviceKnown = true,
         hasAnyDevice = true,
-        previousCountry = "DE",
-        previousLat = 50.8806,
-        previousLon = 12.0819,
+        previousCountry = "XX",
+        previousLat = 15.25,
+        previousLon = 15.25,
         previousAt = Instant.parse("2026-09-15T08:00:00Z"),
         now = Instant.parse("2026-09-15T08:05:00Z"),
         ipReputation = 5,

@@ -6,7 +6,7 @@ Accepted.
 
 ## Context
 
-Risk, stuffing, and rate limits key off the client IP. The demo has no proxy, and the script must show a Brazil address while the TCP peer is the Docker host. Trusting a browser-supplied header on a public port lets the client choose their rate-limit bucket and their country.
+Risk, stuffing, and rate limits key off the client IP. The demo has no proxy, and the script must show a remote-region address while the TCP peer is the Docker host. Trusting a browser-supplied header on a public port lets the client choose their rate-limit bucket and their country.
 
 ## Decision
 

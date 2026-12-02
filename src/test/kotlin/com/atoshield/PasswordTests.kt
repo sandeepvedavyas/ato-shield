@@ -23,11 +23,11 @@ class PasswordTests {
         val service = PasswordService(
             AtoProperties(password = AtoProperties.Password(memoryKib = 4096, iterations = 1, parallelism = 1)),
         )
-        val hash = service.hash("Gera-Stable-Horse-92")
+        val hash = service.hash("Market-Stable-Horse-92")
         assertTrue(hash.startsWith("{argon2}"))
-        assertTrue(service.matches("Gera-Stable-Horse-92", hash))
+        assertTrue(service.matches("Market-Stable-Horse-92", hash))
         assertFalse(service.matches("wrong-password-1", hash))
-        assertFalse(service.matches("Gera-Stable-Horse-92", null))
+        assertFalse(service.matches("Market-Stable-Horse-92", null))
         val bcrypt = BCryptPasswordEncoder().encode("correct-horse-1")
         assertTrue(service.matches("correct-horse-1", "{bcrypt}$bcrypt"))
     }

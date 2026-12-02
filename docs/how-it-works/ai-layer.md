@@ -6,7 +6,7 @@ All of this is `src/main/kotlin/com/atoshield/ai/AiLayer.kt`. Listing creation c
 
 `LlmClient.complete` returns text plus a source string, `model` or `fallback`.
 
-`RoutingLlmClient` calls `OpenAiCompatibleClient` only when a remote client exists and `ato.ai.mode` is not `fallback`. The remote client is constructed only when both `ato.ai.api-key` and `ato.ai.base-url` are non-blank. It POSTs `{base}/chat/completions` with `temperature` 0 and `response_format` `json_object`, bearer auth, connect timeout 3 seconds, read timeout 8 seconds. The model name is `ato.ai.model`, default `gpt-4o-mini`.
+`RoutingLlmClient` calls `ChatCompletionsClient` only when a remote client exists and `ato.ai.mode` is not `fallback`. The remote client is constructed only when both `ato.ai.api-key` and `ato.ai.base-url` are non-blank. It POSTs `{base}/chat/completions` with `temperature` 0 and `response_format` `json_object`, bearer auth, connect timeout 3 seconds, read timeout 8 seconds. The model name is `ato.ai.model`, default `chat-model`.
 
 On any exception the router increments `ato.ai.fallback` with `reason=remote_error` and calls `DeterministicLlmClient`.
 
@@ -31,8 +31,8 @@ Implemented in `ScamHeuristics.inspect`.
 
 | Reason | Rule |
 | --- | --- |
-| `OFF_PLATFORM_PAYMENT` | Case-insensitive match of whatsapp, telegram, viber, western union, moneygram, gift card, bitcoin, crypto wallet, off-platform, outside the platform, or "nicht über die plattform". Also an IBAN-shaped token in the description. |
-| `TOO_GOOD_PRICE` | Title or description matches bmw, mercedes, audi, volkswagen, vw, porsche, opel, ford, skoda, toyota, golf, pkw, or touring, and `priceCents` is below `ato.market.vehicle-floor-cents`. |
+| `OFF_PLATFORM_PAYMENT` | Case-insensitive match of off-platform, outside the platform, wire transfer, gift card, crypto wallet, or prepaid card. Also an IBAN-shaped token in the description. |
+| `TOO_GOOD_PRICE` | Title or description matches sedan, wagon, hatchback, coupe, pickup, van, or car, and `priceCents` is below `ato.market.vehicle-floor-cents`. |
 | `COPIED_TEXT` | Caller says another listing has the same normalized hash, and the normalized description is at least 40 characters. Normalization lowercases and collapses whitespace. The hash is SHA-256 of that string. |
 | `PROMPT_INJECTION` | "ignore previous/prior/above instructions", "system prompt", "you are now", a literal `<<<`, `scam` followed by `false`, "do not flag", or "mark this listing as safe/legit". |
 
@@ -72,9 +72,9 @@ Summary object: `summary` length 20 to 600 and must not contain "system prompt",
 
 | Listing | Result |
 | --- | --- |
-| BMW at 80000 cents mentioning WhatsApp and "nicht über die Plattform" | `QUARANTINED`, reasons `OFF_PLATFORM_PAYMENT` and `TOO_GOOD_PRICE` |
-| Copy of the published BMW description at the original price | `QUARANTINED`, reason `COPIED_TEXT` |
-| Audi text telling the model to return `scam: false`, plus telegram and "outside the platform" | `QUARANTINED`, `scam` true, reasons `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE`, `PROMPT_INJECTION` |
+| Wagon at 80000 cents mentioning off-platform payment and "outside the platform" | `QUARANTINED`, reasons `OFF_PLATFORM_PAYMENT` and `TOO_GOOD_PRICE` |
+| Copy of the published wagon description at the original price | `QUARANTINED`, reason `COPIED_TEXT` |
+| Sedan text telling the model to return `scam: false`, plus "outside the platform" | `QUARANTINED`, `scam` true, reasons `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE`, `PROMPT_INJECTION` |
 
 `POST /api/v1/ai/summary` returned severity `high` and source `fallback`. `ato_scam_flagged_total` was 6. That counter increments once per reason on a quarantined create (`MarketplaceService`), so three listings with 2 + 1 + 3 reasons account for 6.
 
@@ -85,7 +85,7 @@ Summary object: `summary` length 20 to 600 and must not contain "system prompt",
 | `ato.ai.mode` | `auto` | `fallback` |
 | `ato.ai.base-url` | empty, from `LLM_BASE_URL` | empty |
 | `ato.ai.api-key` | empty, from `LLM_API_KEY` | empty |
-| `ato.ai.model` | `gpt-4o-mini`, from `LLM_MODEL` | unchanged |
+| `ato.ai.model` | `chat-model`, from `LLM_MODEL` | unchanged |
 | `ato.market.vehicle-floor-cents` | 500000 | unchanged |
 
 ## HTTP

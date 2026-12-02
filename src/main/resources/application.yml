@@ -117,7 +117,7 @@ ato:
     mode: auto
     base-url: ${LLM_BASE_URL:}
     api-key: ${LLM_API_KEY:}
-    model: ${LLM_MODEL:gpt-4o-mini}
+    model: ${LLM_MODEL:chat-model}
   webauthn:
     rp-id: localhost
     rp-name: ato-shield

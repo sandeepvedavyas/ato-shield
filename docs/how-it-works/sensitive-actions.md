@@ -37,7 +37,7 @@ The window is not tied to the challenge `purpose`. An OTP whose purpose was `PAY
 
 `GET /api/v1/payouts` returns the same view. `status` is `HELD` when `pending_iban` is set, otherwise `ACTIVE`. It does not require a fresh step-up.
 
-The demo posted `DE89370400440532013000` and received `effectiveAt` `2026-12-03T18:00:39.778698265Z`.
+The demo posted `XX52EXAMPLE0000001` and received `effectiveAt` `2026-12-03T22:55:33.133040827Z`.
 
 ## Prices
 
@@ -53,7 +53,7 @@ If any update keeps strictly less than `1 - ato.market.max-price-drop-ratio` of 
 
 Otherwise each price is updated and the audit action is `PRICES_UPDATED`. Response `{"status":"APPLIED","count":N}`.
 
-The demo sent the BMW from `1890000` cents to `10000` cents. That is below half, so the response was `409` and a following `GET /api/v1/listings` still showed `1890000`.
+The demo sent the wagon from `1890000` cents to `10000` cents. That is below half, so the response was `409` and a following `GET /api/v1/listings` still showed `1890000`.
 
 ## Listings and bursts
 

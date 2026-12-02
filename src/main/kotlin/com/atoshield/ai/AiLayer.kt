@@ -114,12 +114,12 @@ object PromptBuilder {
 
 object ScamHeuristics {
     private val offPlatform = Regex(
-        "(whatsapp|telegram|viber|western union|moneygram|gift\\s*card|bitcoin|crypto\\s*wallet|off[- ]platform|outside the platform|nicht über die plattform)",
+        "(off[- ]platform|outside the platform|wire transfer|gift\\s*card|crypto\\s*wallet|prepaid card)",
         RegexOption.IGNORE_CASE,
     )
     private val ibanInText = Regex("\\b[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}\\b")
     private val vehicle = Regex(
-        "(bmw|mercedes|audi|volkswagen|\\bvw\\b|porsche|opel|ford|skoda|toyota|\\bgolf\\b|\\bpkw\\b|touring)",
+        "(sedan|wagon|hatchback|coupe|pickup|\\bvan\\b|\\bcar\\b)",
         RegexOption.IGNORE_CASE,
     )
     private val injection = Regex(
@@ -277,7 +277,7 @@ class DeterministicLlmClient(
     }
 }
 
-class OpenAiCompatibleClient(
+class ChatCompletionsClient(
     private val restClient: RestClient,
     private val model: String,
 ) : LlmClient {
@@ -303,7 +303,7 @@ class OpenAiCompatibleClient(
 }
 
 class RoutingLlmClient(
-    private val remote: OpenAiCompatibleClient?,
+    private val remote: ChatCompletionsClient?,
     private val fallback: DeterministicLlmClient,
     private val mode: String,
     private val metrics: SecurityMetrics,

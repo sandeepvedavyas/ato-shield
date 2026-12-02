@@ -111,10 +111,10 @@ object GeoMath {
 
 class StubGeoIp {
     fun lookup(ip: String): GeoPlace = when {
-        ip.startsWith("203.0.113.") -> GeoPlace("DE", "Gera", 50.8806, 12.0819, true)
-        ip.startsWith("198.51.100.") -> GeoPlace("BR", "Sao Paulo", -23.5505, -46.6333, true)
-        ip.startsWith("192.0.2.") -> GeoPlace("US", "Newark", 40.7357, -74.1724, true)
-        ip.startsWith("10.") || ip == "127.0.0.1" || ip == "::1" -> GeoPlace("DE", "Gera", 50.8806, 12.0819, true)
+        ip.startsWith("203.0.113.") -> GeoPlace("XX", "Home City", 15.25, 15.25, true)
+        ip.startsWith("198.51.100.") -> GeoPlace("YY", "Remote Region", -55.75, -140.25, true)
+        ip.startsWith("192.0.2.") -> GeoPlace("QQ", "Other Region", 45.5, -20.5, true)
+        ip.startsWith("10.") || ip == "127.0.0.1" || ip == "::1" -> GeoPlace("XX", "Home City", 15.25, 15.25, true)
         else -> GeoPlace("ZZ", "Unknown", 0.0, 0.0, false)
     }
 }

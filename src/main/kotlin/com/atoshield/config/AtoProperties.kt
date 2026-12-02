@@ -86,7 +86,7 @@ data class AtoProperties(
         val mode: String = "auto",
         val baseUrl: String = "",
         val apiKey: String = "",
-        val model: String = "gpt-4o-mini",
+        val model: String = "chat-model",
     )
 
     data class WebAuthn(

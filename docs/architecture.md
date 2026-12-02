@@ -1,6 +1,6 @@
 # Architecture
 
-ato-shield is one Spring Boot process. Postgres stores dealers, sessions, listings, and the audit chain. Redis stores short-lived counters. Kafka carries login and risk events. Mailpit stands in for the dealer's mailbox. Prometheus scrapes Micrometer. Grafana reads Prometheus. An OpenAI-compatible HTTP API is optional.
+ato-shield is one Spring Boot process. Postgres stores dealers, sessions, listings, and the audit chain. Redis stores short-lived counters. Kafka carries login and risk events. Mailpit stands in for the dealer's mailbox. Prometheus scrapes Micrometer. Grafana reads Prometheus. A chat-completions compatible HTTP API is optional.
 
 ## System context
 
@@ -14,7 +14,7 @@ flowchart LR
   proxy[Edge proxy]
   app[ato-shield]
   mailbox[Dealer mailbox]
-  llm[OpenAI-compatible API]
+  llm[Chat-completions API]
 
   dealer --> proxy
   attacker --> proxy
@@ -293,8 +293,8 @@ sequenceDiagram
 
 Heuristics in `ScamHeuristics.inspect`:
 
-- Off-platform: WhatsApp, Telegram, Viber, Western Union, MoneyGram, gift card, bitcoin, crypto wallet, "off platform", "outside the platform", "nicht über die plattform", or an IBAN-shaped token in the description.
-- Too-good price: a vehicle word (bmw, mercedes, audi, volkswagen, vw, porsche, opel, ford, skoda, toyota, golf, pkw, touring) and `priceCents` below `ato.market.vehicle-floor-cents`.
+- Off-platform: "off platform", "outside the platform", "wire transfer", "gift card", "crypto wallet", "prepaid card", or an IBAN-shaped token in the description.
+- Too-good price: a vehicle word (sedan, wagon, hatchback, coupe, pickup, van, car) and `priceCents` below `ato.market.vehicle-floor-cents`.
 - Copied text: another listing already has the same normalized description hash, and the normalized description is at least 40 characters.
 - Prompt injection: phrases such as "ignore previous instructions", "system prompt", "you are now", a raw `<<<`, `scam: false`, "do not flag", or "mark this listing as safe".
 
@@ -392,6 +392,6 @@ Producer `acks` is `all`. `spring.kafka.admin.fail-fast` is false and a missing 
 
 - One process and one Kafka broker are enough to show the controls. They are not a multi-region design. The audit lock is a row lock on one Postgres primary.
 - Fixed windows are simpler than a sliding log and can double-count at a boundary. The subnet flag uses a plain TTL for that reason.
-- Heuristics before the model mean a prompt injection cannot launder a WhatsApp listing, and they also mean a novel scam that matches none of the patterns needs the model, which the demo does not call.
+- Heuristics before the model mean a prompt injection cannot launder an off-platform listing, and they also mean a novel scam that matches none of the patterns needs the model, which the demo does not call.
 - Bearer tokens and a disabled CSRF filter are a match. They are the wrong shape if a later UI stores the session in a cookie.
 - Trusting `X-Client-Ip` makes the demo able to name an attacker address. It is unsafe on a port that accepts the header from the browser. The default is off. See [adr/0008-client-ip-header-off-by-default.md](adr/0008-client-ip-header-off-by-default.md).

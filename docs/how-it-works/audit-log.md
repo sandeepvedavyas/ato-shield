@@ -50,7 +50,7 @@ The JSON is `valid`, `records`, `headHash`, `brokenAt`. An empty table is `valid
 
 ## What the demo measured
 
-Before the revoke link was opened, verify reported `valid` true, `records` 28, and a head hash whose first 12 hex characters were `e42dea54a4c8`. The script prints only that prefix. After the revoke, `ato_audit_appended_total` was 32, because more rows were appended, including `SESSIONS_REVOKED_NOT_ME`.
+Before the revoke link was opened, verify reported `valid` true, `records` 28, and a head hash whose first 12 hex characters were `8a5b0b56dde3`. The script prints only that prefix. After the revoke, `ato_audit_appended_total` was 32, because more rows were appended, including `SESSIONS_REVOKED_NOT_ME`.
 
 ## Limits
 
