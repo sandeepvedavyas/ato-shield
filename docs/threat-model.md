@@ -1,91 +1,185 @@
 # Threat model
 
-ato-shield is a defense service in front of a small dealer marketplace. The motivating case is the class of incident seen in September 2026, when a mobile.de car-dealer account in Gera was taken over and then used to abuse the marketplace. This document does not claim a victim name, a stolen amount, or a police file number. It models the pattern: credential stuffing against dealer logins, a later sign-in from a new country, a payout IBAN change, mass price edits, and scam listings that push buyers off-platform.
+ato-shield defends a small dealer marketplace. The motivating pattern is the September 2026 takeover of a mobile.de dealer account in Gera: a dealer login is taken over and then used to abuse the marketplace. This document does not name a person, cite a police report, or state a loss amount for that incident. It models the pattern the code actually implements controls for.
 
 ## Assets
 
-| Asset | Why it matters | Where it lives |
+| Asset | Why it matters | Where the code keeps it |
 | --- | --- | --- |
-| Dealer password | Unlocks the account | Argon2id hash in Postgres. Never logged, never put on Kafka. |
-| Session token | Acts as the dealer until it expires or is revoked | SHA-256 hash only. The raw token is returned once. |
-| Payout IBAN | Diverts sale proceeds | Current value plus a pending value with an effective time. |
-| Listings and prices | The public marketplace. A hijacked dealer can dump inventory or post scams. | Postgres. Public catalog returns published rows only. |
-| Mailbox | Receives OTP and "this wasn't me" links | Outside this service. Mailpit stands in for it in the demo. |
-| Audit chain | The record of who did what | Hash-linked rows in Postgres. |
-| Step-up secrets | OTP and WebAuthn challenges | HMAC of the OTP. WebAuthn stores the credential public key, not a shared secret. |
+| Dealer password | Unlocks the account | `users.password_hash`. Argon2id for new hashes. Never logged. Not placed on Kafka. |
+| Session token | Acts as the dealer until expiry or revoke | Only the SHA-256 in `sessions.token_hash`. The raw token is returned once. |
+| Payout IBAN | Diverts sale proceeds | `users.payout_iban`, plus `pending_iban` and `pending_iban_effective_at`. |
+| Listings and prices | Public catalog under a vetted dealer name | `listings`. Public reads go through `GET /api/v1/catalog`, which filters `PUBLISHED`. |
+| Mailbox | Receives the OTP and the revoke link | Outside this service. Mailpit is the demo stand-in. |
+| Step-up secret | Proves a second factor | HMAC of the OTP in `step_up_challenges.code_hash`. WebAuthn stores the attestation object and sign count, not a shared secret. |
+| Audit chain | Evidence after the fact | `audit_log` plus `chain_head`. |
+| Recovery token | Revokes every session | SHA-256 in `recovery_tokens.token_hash`. Raw token only in the email. |
 
 ## Actors
 
-- **Dealer.** The legitimate operator in Gera. Has the password, the mailbox, and usually one known device.
-- **Credential stuffer.** Tries many usernames from one network. Does not need a correct password to cause harm if the service locks the account.
-- **Account takeover operator.** Has a correct password (phished, reused, or bought) and signs in from a new device and country. Wants the IBAN, the prices, and the listing inventory.
-- **Buyer.** Reads the public catalog. Should not see quarantined scam listings.
-- **Support analyst.** Reads one dealer's audit and a model-written summary. Must not be steered by listing text.
-- **Insider or compromised host.** Can edit a database row. The audit chain should show that.
+- **Dealer.** Owns the password, the mailbox, and usually one browser fingerprint. City and country are whatever they typed at registration. The demo dealer is in Gera, country `DE`.
+- **Credential stuffer.** Many usernames from one IP. Measured in the demo as 12 addresses from `198.51.100.50`.
+- **Password sprayer.** One dealer email, many guesses, from one IP. Measured as four wrong passwords then a `429` from `198.51.100.60`.
+- **Takeover operator.** Has a correct password and a new device in another country. Measured as fingerprint `stolen-phone` from `198.51.100.77`.
+- **Buyer.** Calls `GET /api/v1/catalog` with no session.
+- **Support reader.** The dealer calls `POST /api/v1/ai/summary` on their own id. There is no separate support role in the code.
+- **Someone who can write SQL.** Can change `audit_log.payload`. Verify is supposed to notice.
+
+## Trust boundaries
+
+```mermaid
+flowchart TB
+  subgraph untrusted [Untrusted]
+    browser[Browser]
+    listingText[Listing title and description]
+    clientHeader[X-Client-Ip from the client]
+  end
+
+  subgraph edge [Trusted only if the proxy overwrites the header]
+    proxy[Edge proxy]
+  end
+
+  subgraph service [ato-shield]
+    api[API]
+    redis[(Redis counters)]
+    pg[(Postgres)]
+  end
+
+  subgraph outside [Outside the process]
+    mail[Mailbox]
+    kafka[Kafka]
+    model[Optional LLM]
+  end
+
+  browser --> proxy
+  clientHeader --> proxy
+  proxy --> api
+  listingText --> api
+  api --> redis
+  api --> pg
+  api --> mail
+  api --> kafka
+  api -.-> model
+```
+
+Boundaries the code actually enforces:
+
+- Listing text is sanitized and delimited before it is shown to a model (`PromptBuilder`).
+- `clientIp` in `common/Support.kt` uses `X-Client-Ip` only when `ato.trust-client-ip-header` is true, and only if the value matches `^[0-9a-fA-F:.]+$` and is at most 64 characters. Otherwise it uses `request.remoteAddr`.
+- Kafka payloads use `emailHash`. Login failure audits for an unknown user store that hash, not the raw email.
+- OTP and recovery tokens are not in HTTP responses. `NotificationService` puts them in the mail body.
+- `GET /api/v1/audit/verify` returns `valid`, `records`, `headHash`, and `brokenAt`. It does not return other dealers' payloads. `GET /api/v1/audit` is limited to `actor_id` of the caller.
+
+Kafka is not treated as a security boundary. The listener only counts deliveries.
 
 ## Attack trees
 
-### 1. Get a session
+### Get a usable dealer session
 
-1. Credential stuffing (many usernames per IP, or a high failure ratio).
-2. Password spray against one dealer from one IP.
-3. Distributed spray (many IPs, one account) aimed at locking the dealer out, or at guessing the password.
-4. Login with a breached password from a new country, faster than travel allows.
+```mermaid
+flowchart TD
+  goal[Usable dealer session]
+  goal --> stuff[Many usernames on one IP]
+  goal --> spray[Many guesses of one password]
+  goal --> dist[Many IPs on one account]
+  goal --> creds[Correct password]
+  stuff --> stuffBlock[IP 429 STUFFING_BLOCKED]
+  spray --> pairBlock[That pair delayed then 429]
+  dist --> stepForce[Force step-up signal]
+  creds --> low[Low score: ACTIVE session]
+  creds --> high[High score: PENDING_STEP_UP]
+  high --> otp[Email OTP]
+  high --> passkey[Passkey assertion]
+```
 
-### 2. Move the money and the inventory
+### Move money or inventory after a session exists
 
-1. Change the payout IBAN on a fresh session.
-2. Cut prices across many listings so stock looks like a giveaway, or so a colluding buyer can reserve it.
-3. Publish a burst of listings.
-4. Change the sign-in email or password and lock the dealer out of recovery.
+```mermaid
+flowchart TD
+  session[ACTIVE session]
+  session --> iban[Change IBAN]
+  session --> price[Bulk price cut]
+  session --> burst[Listing burst]
+  session --> credChange[Change email or password]
+  iban --> fresh{step_up_until in the future?}
+  fresh -->|no| denied[403 STEP_UP_REQUIRED]
+  fresh -->|yes| held[pending IBAN for cooling-off]
+  price --> fresh
+  price --> anomaly[409 if drop steeper than the ratio]
+  burst --> over{count above threshold?}
+  over -->|yes and no fresh step-up| burstDeny[403 LISTING_BURST]
+  credChange --> fresh
+```
 
-### 3. Hide the abuse
+### Hide the abuse
 
-1. Update or delete an audit row.
-2. Put instructions in a listing so a support summary or scam classifier marks the listing safe.
-3. Read another dealer's audit payloads from the verify endpoint.
+```mermaid
+flowchart TD
+  hide[Hide the abuse]
+  hide --> editRow[Change audit_log.payload]
+  hide --> inject[Instructions inside a listing]
+  hide --> readOthers[Read another dealer's audit]
+  editRow --> verify[verify returns brokenAt]
+  inject --> quarantine[Heuristic keeps scam true]
+  readOthers --> scoped[Caller audit is filtered by actor_id]
+```
 
 ## STRIDE
 
-| Threat | Example | What the service does |
+| Threat | Example in this system | What the code does |
 | --- | --- | --- |
-| Spoofing | Stolen password, new device | Risk score. Email OTP. WebAuthn assertion when a passkey is enrolled. |
-| Tampering | Quiet IBAN or price change. Edited audit row. | Fresh step-up, 24h payout hold, price-drop refusal, hash-chained audit with `GET /api/v1/audit/verify`. |
-| Repudiation | "I never changed the IBAN." | Audit row plus owner email. The chain detects a deleted or edited row. |
-| Information disclosure | Password or OTP in logs or on Kafka. Full audit dump. | Email is hashed on Kafka. OTP is mailed, not returned by the API. Verify returns validity, not other dealers' payloads. |
-| Denial of service | Spray the dealer's email until the account locks. | Hard limits are per IP and per IP+account. The account counter only raises risk and, at a very high ceiling, sheds load. Progressive delay applies to the attacking pair. |
-| Elevation | Pending step-up session calls payout or listing APIs. Low-risk session enrolls a passkey. | Pending sessions have `ROLE_PENDING` only. Passkey enrollment and payout both require a fresh step-up. |
+| Spoofing | Stolen password, new device | `RiskScorer` plus email OTP or WebAuthn. Pending sessions are not `ROLE_DEALER`. |
+| Tampering | Silent IBAN or price change. Edited audit row. | `requireFresh`, checksum, cooling-off, `PriceAnomalyPolicy`, `AuditChain.verify`. |
+| Repudiation | Dealer says they never changed the IBAN | `PAYOUT_CHANGE_HELD` audit row and the sensitive-action email. |
+| Information disclosure | Password or OTP in logs or on Kafka. Full audit dump. | Email hash on Kafka. OTP only in mail. Verify has no payloads. |
+| Denial of service | Spray the dealer email until the account locks | `429` is per IP and per pair. The account counter does not lock below the ceiling of 200. |
+| Elevation of privilege | Pending session calls payout. Low-risk session enrolls a passkey. | `SecurityConfig` role rules. `beginRegistration` calls `requireFresh`. |
 
-## Mitigations, mapped to code
+## Mitigations mapped to code
 
-- **Passwords.** New hashes are Argon2id via Spring Security's `Argon2PasswordEncoder`. Existing bcrypt hashes still verify through a delegating encoder. Unknown emails run a dummy verify so the response time does not reveal whether the account exists.
-- **Redis limits.** `RateGuard` counts per IP, per IP+account, and per account. Only the first two return 429 before the account-wide ceiling. `ProgressiveDelay` uses the pair's prior failures.
-- **Stuffing heuristics.** Many distinct usernames on one IP, or a high failure ratio after enough attempts, block that IP and mark its /24 as a risk signal. Many IPs on one account force step-up. They do not block the dealer's own IP.
-- **HIBP.** k-anonymity range lookup with the `Add-Padding: true` header when `ato.hibp.mode=remote`. The default `offline` mode runs the same suffix parser against a local corpus. Registration fails closed if the remote check errors. Login does not lock the dealer out; a hit adds `PWNED_PASSWORD` and requires step-up.
-- **Risk.** New device, country different from the account country, impossible travel above 900 km/h, stub IP reputation, subnet stuffing, distributed IPs, failure pressure, pwned password, recovery flag. Score 30+ requires step-up. Score 60+ or impossible travel is a strong step-up and a `risk.flagged` event.
-- **GeoIP and IP reputation.** Interfaces with deterministic stubs. The stubs only know the RFC 5737 documentation ranges plus loopback and `10.0.0.0/8`. They are not a MaxMind database.
-- **Step-up.** Email OTP, HMAC-SHA256 with a pepper, five attempts, ten minute lifetime. WebAuthn registration and assertion are verified with webauthn4j (challenge, origin, rpId, signature, sign count). Enrollment itself requires a fresh step-up, so a low-risk session cannot add a passkey silently. `ato.step-up.require-passkey-when-enrolled` can hide OTP once a passkey exists. The demo leaves it false so Mailpit can complete the owner path.
-- **Marketplace.** IBAN changes pass the ISO 13616 checksum and sit in `pending_iban` until `ato.payout.cooling-off` (24h). A price drop steeper than half is refused even after step-up. Listing creates above the burst threshold need a fresh step-up and are flagged. Scam listings are stored as `QUARANTINED` and omitted from the public catalog.
-- **Owner mail.** New-country or step-up logins, and sensitive actions, include a single-use "this wasn't me" link. The link revokes every session and sets `recovery_required`, which forces step-up on the next good password.
-- **Audit.** `hash = SHA-256(seq | prev | time | actor | action | type | id | payload)` with a genesis hash of 64 zeroes. Appends take a row lock on `chain_head`.
-- **Events and metrics.** Login events go to `ato.login.events`. Flagged risk goes to `ato.risk.events`. Micrometer counters and a risk-score histogram are scraped by Prometheus. A bad Kafka send is counted and does not fail the login.
-- **AI.** Listing text is untrusted. The prompt uses a per-request nonce delimiter and strips any copy of that delimiter from the listing. Model output must match a strict JSON schema. Fraud heuristics are authoritative: a model that says `scam: false` cannot clear them. If the model output is invalid, the deterministic fallback is used. Incident summaries are built from structured facts (counts, scores, country codes, signal codes), not from listing bodies.
+| Control | Implementation |
+| --- | --- |
+| Argon2id for new passwords, bcrypt still verifies | `auth/PasswordService.kt` using `DelegatingPasswordEncoder` with ids `argon2` and `bcrypt`. Parameters from `ato.password.*` in `config/AtoProperties.kt`. |
+| Dummy hash on unknown user | `PasswordService.matches` always runs the encoder. `AuthService.login` returns `BAD_CREDENTIALS` when the user is null. |
+| Password policy | `policy/Policies.kt` `PasswordPolicy`: length 12 to 200, a letter and a digit, not equal to the email. |
+| Per-IP, per-pair, per-account counters | `guard/RateGuard.kt` and `policy/Policies.kt` `RateLimitPolicy`. |
+| Progressive delay on the pair | `policy/Policies.kt` `ProgressiveDelay`. Applied in `AuthService.login` via `DelayExecutor`. |
+| Stuffing heuristics | `StuffingHeuristics` in `policy/Policies.kt`. Block and `/24` mark in `RateGuard.beginLogin`. |
+| HIBP k-anonymity and offline corpus | `hibp/Hibp.kt`. Registration rejects `PWNED_PASSWORD`. Remote failure on register is `503 HIBP_UNAVAILABLE`. Login adds signal `PWNED_PASSWORD` and does not reject the password by itself. |
+| Risk score | `RiskScorer` in `policy/Policies.kt`. Persistence in `risk/RiskService.kt`. |
+| Stub GeoIP and reputation | `StubGeoIp` and `StubIpReputation` in `policy/Policies.kt`. Wired in `config/AppConfig.kt`. |
+| Email OTP | `stepup/StepUpService.kt`. Pepper `ato.otp-pepper`. |
+| Passkeys | `webauthn/WebAuthnService.kt` and webauthn4j. |
+| Fresh step-up gate | `StepUpService.requireFresh`. Low-risk login uses `SessionActivation.establish` and does not set `step_up_until`. |
+| IBAN checksum and cooling-off | `Iban` in `policy/Policies.kt`. Hold and `applyDue` in `market/MarketplaceService.kt`. |
+| Price-drop refusal | `PriceAnomalyPolicy` and `MarketplaceService.changePrices`. |
+| Listing burst | `RateGuard.listingBurst` and `MarketplaceService.createListing`. |
+| Quarantine | `MarketplaceService.createListing` writes `QUARANTINED`. `catalog()` filters `PUBLISHED`. |
+| Owner mail and revoke | `notify/Alerts.kt`. `AuthService.notMe` sets `recovery_required` and revokes open sessions. |
+| Hash chain | `audit/AuditChain.kt` and `audit/AuditService.kt`. |
+| Kafka events | `events/Events.kt`. Topics from `ato.kafka`. |
+| Prompt delimiters, schema, heuristic priority | `ai/AiLayer.kt`. |
+| Metrics | `metrics/SecurityMetrics.kt`. Names are listed in [how-it-works/login-protection.md](how-it-works/login-protection.md) and the feature pages. |
+| Authorization | `config/SecurityConfig.kt`. |
 
 ## Residual risk
 
-Email OTP is not phishing-resistant. An attacker who also has the mailbox can pass it. The passkey path and the payout cooling-off period are the controls that still hold in that case. The demo reads Mailpit as the mailbox provider so it can show the owner completing step-up. It does not treat a correct OTP typed by the attacker as success; the attacker path submits a wrong code.
-
-Trusting `X-Client-Ip` is safe only behind a proxy that overwrites it. The default is off. The compose profile turns it on because the demo has no edge proxy.
-
-The audit chain detects tampering. It does not stop a host that can rewrite every row and the hashes together. Anchoring the head hash outside the database is a roadmap item.
-
-The scam floor (a vehicle under €5,000) is a deliberate stub, not a market index.
+- Email OTP fails open against an attacker who can read the mailbox. `ato.step-up.require-passkey-when-enrolled` can hide OTP on a strong decision once a passkey exists. The default is false. The IBAN still waits `ato.payout.cooling-off` after a successful step-up.
+- A fresh step-up is a time window (`fresh-window`, 10 minutes), not a binding to one action. An OTP issued for `PAYOUT_IBAN` also satisfies a price edit inside that window, because `requireFresh` only checks `step_up_until`.
+- The account ceiling of 200 failures in the window does return `429 RATE_LIMIT_ACCOUNT` for every IP, including the dealer. That is a load shed, and it is reachable by a large distributed spray.
+- `StubGeoIp` labels unknown addresses as country `ZZ` at coordinates 0,0 and sets `known` false, so impossible travel is not computed. A real lookup is not wired.
+- Reputation is a prefix table: `198.51.100.0/24` scores 85, `192.0.2.0/24` scores 45, everything else scores 5.
+- The scam floor and the phrase list will miss scams that do not use those words, and they will flag a genuine cheap vehicle that matches the keyword list.
+- The audit chain detects a payload or link change. A writer who replaces a row and recomputes every later hash, including `chain_head`, produces a chain that verifies. Nothing in this repo publishes the head hash elsewhere.
+- `GET /api/v1/audit/verify` is available to any dealer. They learn the chain length and the head hash. They do not learn other payloads.
+- Compose trusts `X-Client-Ip`. A client that can hit the published port can pick its address for risk and rate-limit keys.
+- The in-process Kafka consumer does not alert a human. It only counts.
 
 ## Non-goals
 
-- Replacing mobile.de or holding real payouts.
-- A production GeoIP or IP-reputation feed.
-- A browser-driven WebAuthn ceremony in the demo script. The server verifies assertions; the script uses email OTP.
-- Multi-region active-active audit locking.
-- Customer SSO, KYC, or a payments processor.
-- Calling OpenAI during the default demo. Set `LLM_API_KEY` and `LLM_BASE_URL` when you want the remote client. The fallback stays in the path when the response fails schema checks.
+- A production marketplace, a payout rail, or a substitute for mobile.de.
+- A MaxMind database, a commercial IP-reputation feed, or a browser-automated passkey in `scripts/demo.sh`.
+- Customer SSO, KYC, or a case-management queue for support. The summary endpoint is the signed-in dealer reading their own account.
+- Multi-primary audit locking or a Kafka cluster with replication above 1. Topics are created with replication factor 1.
+- Binding a step-up ceremony to a single action name.
+- Anchoring the audit head outside Postgres.

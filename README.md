@@ -1,85 +1,106 @@
 # ato-shield
 
-Account-takeover defense for a dealer marketplace. A dealer in Gera can register, publish cars, and change a payout IBAN. The service is built to make the September 2026 class of takeover expensive: credential stuffing, a later sign-in from a new country, a payout diversion, mass price edits, and scam listings.
+ato-shield is a marketplace account-takeover defense service. A dealer registers, publishes listings, and names the IBAN that should receive payouts. The service makes the expensive parts of a takeover fail or stall: guessing passwords at volume, signing in from a new country, changing the payout account, cutting prices across the catalog, and publishing scam listings.
 
-This is a portfolio service for a backend engineer moving into product security. It is not a clone of mobile.de and it does not move real money.
+It is a portfolio project for a backend engineer moving into product security. It is not mobile.de, and it does not move money.
 
-## Threat model, short version
+## The problem
 
-The dealer password, the session, the payout IBAN, and the public catalog are the assets. The attacker either guesses from one network or arrives later with a correct password and a new device. Locking the whole account on failed guesses would be a denial of service, so hard limits sit on the IP and on the IP+account pair. The account itself gets step-up and a progressive delay only for the pair that is failing.
+Car-dealer accounts on a classifieds marketplace are worth more than a normal user account. The signed-in dealer can change the bank account that receives payouts, reprice stock buyers already trust, and publish new listings under a name the platform has already vetted. A takeover is therefore a fraud problem and a payments problem at the same time.
 
-A correct password from a new country, a new device, and an impossible trip is not a dealer session. It is a pending session until an email OTP or a passkey assertion completes. Even then, an IBAN change waits 24 hours, a steep price cut is refused, and scam listings stay out of the public catalog. Every security-relevant change is on a hash chain. The full model is in [docs/threat-model.md](docs/threat-model.md).
+The design is motivated by the September 2026 takeover of a mobile.de dealer account in Gera, Germany. The pattern this service is built against is: credential stuffing or a later sign-in with a correct password, then abuse of the account (payout diversion, price edits, scam listings). This repository does not record a victim name, a police file, or a verified loss figure for that incident. What it does record is the class of harm a platform pays for when it happens:
 
-## Architecture
+- Support and trust-and-safety time for every affected dealer and buyer.
+- Reimbursements or goodwill payments when a payout was diverted or a buyer paid off-platform.
+- Inventory and brand damage when a known dealer account publishes prices or listings the dealer did not write.
+- The engineering cost of an incident that only shows up after the IBAN has already changed.
 
-Spring Boot 3.5.16, Kotlin 1.9.25, Spring Security, Postgres, Redis, Kafka, Mailpit, Prometheus, and Grafana. Passwords are Argon2id, with bcrypt still accepted for an old hash. Login and risk events go to Kafka. Listing text is untrusted input to an OpenAI-compatible client that falls back to a deterministic classifier when `LLM_API_KEY` is unset or the model output fails a JSON schema.
+Locking the account after a handful of bad passwords does not fix this. An attacker who only knows the email can lock the real dealer out. The controls below slow the attacker and warn the dealer without handing the attacker that switch.
 
-```mermaid
-flowchart LR
-  client[Client] --> api[ato-shield]
-  api --> pg[(Postgres)]
-  api --> redis[(Redis)]
-  api --> kafka[Kafka]
-  api --> mail[Mailpit]
-  prom[Prometheus] --> api
-  graf[Grafana] --> prom
-```
+## What it does
 
-Detail and the login sequence are in [docs/architecture.md](docs/architecture.md). The passkey ceremony is in [docs/webauthn.md](docs/webauthn.md).
+In plain terms:
 
-## Run
+1. Registration and login use Argon2id. An old bcrypt hash still verifies.
+2. Redis counts attempts per IP, per IP plus account, and per account. Stuffing heuristics block a noisy IP. They do not freeze the dealer.
+3. A correct password from a new device or a new country can be held for step-up: an email one-time code, or a WebAuthn passkey if one is enrolled.
+4. Changing the IBAN, cutting prices hard, bursting listings, or changing email or password needs a fresh step-up. An IBAN change then waits 24 hours before it becomes the live payout account.
+5. Every security-relevant change is appended to a hash-chained audit log. `GET /api/v1/audit/verify` recomputes the chain.
+6. The dealer gets email for a risky sign-in and for sensitive actions, with a "this wasn't me" link that revokes every session.
+7. Listing text is scanned for off-platform payment, too-good vehicle prices, copied text, and prompt injection. Flagged listings are stored as `QUARANTINED` and left out of the public catalog. An optional OpenAI-compatible model can classify too. Its output cannot overrule a positive fraud rule, and the service runs with a deterministic fallback when no API key is set.
 
-Requirements: JDK 21, Docker, and Python 3.
+## Feature map
+
+| Feature | Where to read more |
+| --- | --- |
+| Login, rate limits, stuffing, HIBP | [docs/how-it-works/login-protection.md](docs/how-it-works/login-protection.md) |
+| Risk score | [docs/how-it-works/risk-scoring.md](docs/how-it-works/risk-scoring.md) |
+| Email OTP and passkeys | [docs/how-it-works/step-up.md](docs/how-it-works/step-up.md) |
+| IBAN, prices, listing bursts | [docs/how-it-works/sensitive-actions.md](docs/how-it-works/sensitive-actions.md) |
+| Hash-chained audit log | [docs/how-it-works/audit-log.md](docs/how-it-works/audit-log.md) |
+| Owner email and the revoke link | [docs/how-it-works/alerts.md](docs/how-it-works/alerts.md) |
+| Scam detection and prompt injection | [docs/how-it-works/ai-layer.md](docs/how-it-works/ai-layer.md) |
+| Diagrams | [docs/architecture.md](docs/architecture.md) |
+| Threat model | [docs/threat-model.md](docs/threat-model.md) |
+| Demo walkthrough | [docs/demo.md](docs/demo.md) |
+| HTTP API | [docs/api.md](docs/api.md) |
+| Decision records | [docs/adr/](docs/adr/) |
+
+## Quickstart
+
+Requirements: JDK 21, Docker with Compose, Python 3.
 
 ```bash
 ./gradlew test
 ./scripts/demo.sh
 ```
 
-`./gradlew test` runs the unit tests and the Testcontainers integration tests (Postgres, Redis, Kafka). `./scripts/demo.sh` builds the jar, starts compose, seeds Autohaus Gera, and replays the attack. The script exits non-zero if a control does not match.
+`./gradlew test` runs unit tests and Testcontainers integration tests (Postgres 16, Redis 7, Kafka). `./scripts/demo.sh` builds the boot jar, starts compose, seeds the Gera dealer, and exits non-zero if a check fails.
 
 | Surface | URL |
 | --- | --- |
 | API | http://127.0.0.1:18088 |
 | Readiness | http://127.0.0.1:18088/actuator/health/readiness |
-| Prometheus metrics | http://127.0.0.1:18088/actuator/prometheus |
+| Prometheus text | http://127.0.0.1:18088/actuator/prometheus |
 | Prometheus UI | http://127.0.0.1:19090 |
-| Grafana dashboard | http://127.0.0.1:13001/d/atoshield/ato-shield |
+| Grafana | http://127.0.0.1:13001/d/atoshield/ato-shield |
 | Mailpit | http://127.0.0.1:18025 |
 
-Grafana anonymous viewers can open the dashboard. The admin user is `admin` / `admin`. Compose turns on `X-Client-Ip` because there is no edge proxy. Leave `ato.trust-client-ip-header` false if the process is reachable directly.
+Grafana anonymous viewers can open the dashboard. The admin user is `admin` / `admin`. Compose sets `ATO_TRUST_CLIENT_IP_HEADER=true` because there is no edge proxy. The application default for `ato.trust-client-ip-header` is `false`.
 
-To call a model, set `LLM_API_KEY`, `LLM_BASE_URL` (an OpenAI-compatible `/v1` base), and `ATO_AI_MODE=auto` on the app service. The demo defaults to the offline classifier.
+To call a model, set `LLM_API_KEY`, `LLM_BASE_URL` (OpenAI-compatible base, including `/v1` if that is how the server is mounted), and `ATO_AI_MODE=auto`. The demo sets `ATO_AI_MODE=fallback`, so the measured summary source is `fallback`.
 
 Stop the stack with `docker compose down`.
 
 ## Measured demo
 
-`./scripts/demo.sh` on a fresh compose stack passed 26 checks. The dealer is `dealer.gera@example.com` in Gera. Home address `203.0.113.10` (documentation range, stubbed as Gera). Attacker addresses are in `198.51.100.0/24` (stubbed as São Paulo, reputation 85).
+These numbers are from one `./scripts/demo.sh` run on a fresh compose stack after the classifier stopped merging a negative model verdict. The script printed `26 checks passed`. The dealer is `dealer.gera@example.com`. Home address `203.0.113.10` is stubbed as Gera. `198.51.100.0/24` is stubbed as São Paulo with reputation 85.
+
+Compose overrides two defaults for this run: pair-failure limit `4` (YAML default `8`) and listing-burst threshold `2` (YAML default `10`). Stuffing distinct-username threshold stays `8`.
 
 | Control | Measured result |
 | --- | --- |
 | Home login after registration | `AUTHENTICATED`, risk score 0 |
-| Credential stuffing, 12 usernames, one IP | 7 `401`s, then 5 `429 STUFFING_BLOCKED` |
-| Password spray on the dealer | delays 0, 150, 300, 600 ms, then `429 RATE_LIMIT_PAIR` |
-| Same dealer, same laptop, after that spray | `AUTHENTICATED`, risk score 0. The account was not locked |
-| Correct password from a new device in Brazil | `STEP_UP_REQUIRED`, score 140. Signals: `NEW_DEVICE`, `NEW_COUNTRY`, `IMPOSSIBLE_TRAVEL`, `IP_REPUTATION_HIGH`, `SUBNET_STUFFING` |
-| Pending session: IBAN, email change, listing | `403 STEP_UP_REQUIRED` |
-| Wrong OTP on that challenge | `401 STEP_UP_FAILED` |
-| Third listing inside the burst window | `403 LISTING_BURST` |
+| Credential stuffing, 12 usernames, one IP | 7 responses `401`, then 5 `429 STUFFING_BLOCKED` |
+| Password spray on the dealer | `delayMs` values 0, 150, 300, 600, then `429 RATE_LIMIT_PAIR` |
+| Same dealer, same laptop, after that spray | `AUTHENTICATED`, risk score 0 |
+| Correct password, new device, Brazil | `STEP_UP_REQUIRED`, score 140. Signals: `NEW_DEVICE` (30), `NEW_COUNTRY` (35), `IMPOSSIBLE_TRAVEL` (40), `IP_REPUTATION_HIGH` (20), `SUBNET_STUFFING` (15) |
+| Pending session: IBAN, email change, listing | each `403` with code `STEP_UP_REQUIRED` |
+| Wrong OTP | `401 STEP_UP_FAILED` |
+| Third listing in the burst window | `403 LISTING_BURST` |
 | Email change before step-up | `403 STEP_UP_REQUIRED` |
-| Owner OTP from Mailpit | `VERIFIED` |
-| IBAN `DE89370400440532013000` | `202 HELD` until `2026-12-03T18:00:39Z`, 24 hours out |
-| Bulk cut of the BMW from €18,900 to €100 | `409 PRICE_ANOMALY`, price stayed `1890000` |
-| WhatsApp BMW at €800 | `QUARANTINED`, `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE` |
-| Copied description | `QUARANTINED`, `COPIED_TEXT` |
-| Injection plus off-platform payment | `QUARANTINED`, `scam=true`, reasons include `PROMPT_INJECTION` and `OFF_PLATFORM_PAYMENT` |
-| Public catalog | 2 published listings. Quarantined ids were absent |
-| Audit verify | `valid=true`, 28 records, head `e42dea54a4c8` |
+| Owner OTP read from Mailpit | `VERIFIED` |
+| IBAN `DE89370400440532013000` | `202`, status `HELD`, `effectiveAt` `2026-12-03T18:00:39.778698265Z` |
+| BMW price cut from 1890000 to 10000 cents | `409 PRICE_ANOMALY`. A later read still showed `1890000` |
+| WhatsApp BMW at 80000 cents | `QUARANTINED`, reasons `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE` |
+| Same description as the published BMW | `QUARANTINED`, reason `COPIED_TEXT` |
+| Injection text plus off-platform payment | `QUARANTINED`, `scam` true, reasons `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE`, `PROMPT_INJECTION` |
+| Public catalog | 2 listings. The quarantined ids were not in it |
+| Audit verify, before the revoke | `valid` true, `records` 28, head hash prefix `e42dea54a4c8` (the script prints 12 hex characters) |
 | Support summary | severity `high`, source `fallback` |
-| "This wasn't me" | 3 sessions revoked. The attacker token then got `401` |
+| "This wasn't me" | `SESSIONS_REVOKED`, `sessionsRevoked` 3. The pending token then got `401` code `UNAUTHENTICATED` |
 
-Prometheus on the app after the script:
+Prometheus totals scraped from the app after the script finished:
 
 | Series | Total |
 | --- | --- |
@@ -93,29 +114,86 @@ Prometheus on the app after the script:
 | `ato_risk_flagged_total` | 5 |
 | `ato_audit_appended_total` | 32 |
 
-The sensitive-blocked counter is the three service-level refusals (burst, email change, price anomaly). The pending session is rejected by the role check before those counters run. The audit counter is higher than the verify snapshot because the revoke is appended after verify.
+`ato_sensitive_blocked_total` is 3 because the pending session is rejected in `SecurityConfig` before the marketplace methods run. The three counted blocks are the listing burst, the email change without step-up, and the price anomaly. `ato_audit_appended_total` is 32 because the revoke is appended after the verify call that reported 28 records. The score 140 is the sum of the five signal weights in `RiskScorer`.
 
-## AI safety
+## Grafana
 
-- Listing text is wrapped in a per-request nonce delimiter. Any `<<<` or `>>>` inside the listing is replaced before it is wrapped, so a listing cannot close the delimiter early.
-- The system prompt says the listing is data. The deterministic client never reads a JSON object that the listing itself contains. It runs the fraud rules on the extracted text.
-- Model output must be one JSON object. Unknown fields, a confidence outside 0..1, or a reason outside the enum are rejected. The service then uses the deterministic result.
-- A positive fraud rule is not cleared by `scam: false`. Prompt-injection phrasing is itself a reason and quarantines the listing.
-- Incident summaries are computed from counts, scores, country codes, and signal codes. The untrusted block in that prompt cannot change the severity.
+The dashboard is provisioned from `monitoring/grafana/dashboards/ato-shield.json` (uid `atoshield`, refresh 5s, Prometheus datasource uid `prometheus`). There is no screenshot in the repo. The panels, in order, are:
 
-## Roadmap
+1. Stat: `sum(ato_login_attempts_total)` titled "Login attempts".
+2. Stat: `sum(ato_stuffing_detected_total)` titled "Stuffing detections".
+3. Stat: `sum(ato_ratelimit_blocks_total)` titled "Rate-limit blocks".
+4. Stat: `sum(ato_stepup_issued_total)` titled "Step-up challenges".
+5. Stat: `sum(ato_sensitive_blocked_total)` titled "Sensitive actions blocked".
+6. Stat: `sum(ato_scam_flagged_total)` titled "Scam flags".
+7. Timeseries: login attempt rate by `result`.
+8. Timeseries: rate-limit blocks by `scope`, plus stuffing detections by `heuristic`.
+9. Timeseries: `ato_risk_decisions_total` by `decision`.
+10. Timeseries: risk-score p95 from `ato_risk_score_bucket`.
+11. Timeseries: step-up issued by method, and verified by method and result.
+12. Timeseries: sensitive actions blocked and held, by `action`.
+13. Timeseries: scam flags by `reason`.
+14. Timeseries: `ato_audit_appended_total` and HIBP checks by result and source.
+15. Timeseries: Kafka publish result, events consumed by topic, and `ato_risk_flagged_total` by source.
 
-- Move to Spring Boot 4. 3.5.16 is the last open-source 3.x release (3.5 support ended 2026-06-30).
-- A real GeoIP database and an IP-reputation provider behind the existing interfaces.
-- Require a passkey, when one is enrolled, for payout changes.
-- Anchor the audit head hash outside Postgres.
-- Action-bound step-up so an OTP for login cannot be replayed against an IBAN change.
-- A market index instead of the €5,000 vehicle floor.
+After the demo, the stat row should agree with the Prometheus table above (login attempts 20, stuffing 5, rate-limit blocks 1, step-up issued 2, sensitive blocked 3, scam flags 6), once Prometheus has scraped the app. Scrape interval is 5 seconds (`monitoring/prometheus.yml`).
 
-## Design notes worth keeping
+## Tech stack
 
-Hard account lockout is the wrong control for stuffing. The pair delay is `min(cap, base * 2^(failures-1))` after the first failure, and only for that IP and email. Many usernames on one IP block the IP. Many IPs on one account force step-up.
+| Piece | Version in this repo |
+| --- | --- |
+| Kotlin | 1.9.25 |
+| Spring Boot | 3.5.16 |
+| Java | 21 |
+| Spring Security | managed by Boot 3.5.16 (password hashing, stateless filter chain) |
+| Postgres | 16-alpine in compose; Flyway 11 migration; Hibernate `ddl-auto=validate` |
+| Redis | 7-alpine |
+| Kafka | apache/kafka 3.8.1, KRaft, one broker |
+| WebAuthn | webauthn4j-core 0.29.7 |
+| Password hashing | Spring Security Argon2id plus a bcrypt verifier. Bouncy Castle `bcprov-jdk18on` 1.81 |
+| Mail | Spring Mail to Mailpit v1.21 |
+| Metrics | Micrometer Prometheus registry. Actuator exposes `health`, `info`, `prometheus` |
+| Dashboards | Prometheus v2.55.1, Grafana 11.4.0 |
+| Tests | JUnit 5, Testcontainers 1.21.4 (Boot-managed) |
 
-Payout changes are accepted onto a pending IBAN and applied by a scheduler only after the cooling-off time. Restarting the change resets the clock.
+Boot 3.5.16 is the last open-source 3.x release. Its dependency baseline does not accept Kotlin 2, which is why this project stays on 1.9.25.
 
-Kafka publish is asynchronous. A broker outage does not fail a login; `ato_kafka_publish_total{result="failure"}` counts it.
+## Project layout
+
+```
+src/main/kotlin/com/atoshield/
+  api/            HTTP controllers and error JSON
+  auth/           registration, login, sessions, Argon2
+  guard/          Redis counters
+  policy/         pure delay, stuffing, risk, IBAN, price rules
+  risk/           score a login and store it
+  stepup/         email OTP and the fresh-step-up gate
+  webauthn/       passkey ceremonies
+  market/         listings, prices, IBAN hold
+  audit/          hash chain
+  notify/         Mailpit or the in-memory test sink
+  ai/             prompts, heuristics, schema checks, LLM clients
+  events/         Kafka producer and a counting consumer
+  metrics/        Micrometer counters
+  config/         properties, security, beans
+  domain/         JPA entities and repositories
+src/main/resources/db/migration/V1__init.sql
+src/test/kotlin/com/atoshield/
+  PolicyTests.kt PasswordTests.kt AiSafetyTests.kt DefenseIT.kt
+scripts/demo.sh   scripts/demo.py
+monitoring/       Prometheus scrape and the Grafana dashboard
+docs/             this documentation
+```
+
+## Roadmap and limitations
+
+- Spring Boot 4 is a separate upgrade. This tree stays on 3.5.16.
+- GeoIP and IP reputation are stubs. They only classify `203.0.113.0/24`, `198.51.100.0/24`, `192.0.2.0/24`, `10.0.0.0/8`, and loopback. See `StubGeoIp` and `StubIpReputation`.
+- HIBP defaults to a 13-password offline corpus that uses the same range parser as the remote client. `ato.hibp.mode=remote` calls `https://api.pwnedpasswords.com` with `Add-Padding: true`.
+- The demo does not complete a browser passkey ceremony. The server verifies one when a client posts it. `ato.step-up.require-passkey-when-enrolled` defaults to false, so OTP stays available.
+- A fresh step-up unlocks sensitive actions for `ato.step-up.fresh-window` (10 minutes). It is not bound to a single action name.
+- The hash chain detects a changed row. It does not stop someone who can rewrite every row and every hash. The head hash is not anchored outside Postgres.
+- The vehicle price floor is `ato.market.vehicle-floor-cents` (500000, €5,000), not a market index.
+- Email OTP does not help if the attacker already reads the dealer's mailbox. The passkey path and the 24-hour IBAN hold are the controls that still apply.
+
+Decision records for the main trade-offs are in [docs/adr/](docs/adr/).
