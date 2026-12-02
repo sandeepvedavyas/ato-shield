@@ -55,9 +55,45 @@ Stop the stack with `docker compose down`.
 
 ## Measured demo
 
-The numbers below are filled from `./scripts/demo.sh` on this workspace. Re-run the script to reproduce them. The results table is printed at the end of the script.
+`./scripts/demo.sh` on a fresh compose stack passed 26 checks. The dealer is `dealer.gera@example.com` in Gera. Home address `203.0.113.10` (documentation range, stubbed as Gera). Attacker addresses are in `198.51.100.0/24` (stubbed as São Paulo, reputation 85).
 
-See the script output after a run. This section is updated with the measured table once the demo has completed in this environment.
+| Control | Measured result |
+| --- | --- |
+| Home login after registration | `AUTHENTICATED`, risk score 0 |
+| Credential stuffing, 12 usernames, one IP | 7 `401`s, then 5 `429 STUFFING_BLOCKED` |
+| Password spray on the dealer | delays 0, 150, 300, 600 ms, then `429 RATE_LIMIT_PAIR` |
+| Same dealer, same laptop, after that spray | `AUTHENTICATED`, risk score 0. The account was not locked |
+| Correct password from a new device in Brazil | `STEP_UP_REQUIRED`, score 140. Signals: `NEW_DEVICE`, `NEW_COUNTRY`, `IMPOSSIBLE_TRAVEL`, `IP_REPUTATION_HIGH`, `SUBNET_STUFFING` |
+| Pending session: IBAN, email change, listing | `403 STEP_UP_REQUIRED` |
+| Wrong OTP on that challenge | `401 STEP_UP_FAILED` |
+| Third listing inside the burst window | `403 LISTING_BURST` |
+| Email change before step-up | `403 STEP_UP_REQUIRED` |
+| Owner OTP from Mailpit | `VERIFIED` |
+| IBAN `DE89370400440532013000` | `202 HELD` until `2026-12-03T18:00:39Z`, 24 hours out |
+| Bulk cut of the BMW from €18,900 to €100 | `409 PRICE_ANOMALY`, price stayed `1890000` |
+| WhatsApp BMW at €800 | `QUARANTINED`, `OFF_PLATFORM_PAYMENT`, `TOO_GOOD_PRICE` |
+| Copied description | `QUARANTINED`, `COPIED_TEXT` |
+| Injection plus off-platform payment | `QUARANTINED`, `scam=true`, reasons include `PROMPT_INJECTION` and `OFF_PLATFORM_PAYMENT` |
+| Public catalog | 2 published listings. Quarantined ids were absent |
+| Audit verify | `valid=true`, 28 records, head `e42dea54a4c8` |
+| Support summary | severity `high`, source `fallback` |
+| "This wasn't me" | 3 sessions revoked. The attacker token then got `401` |
+
+Prometheus on the app after the script:
+
+| Series | Total |
+| --- | --- |
+| `ato_login_attempts_total` | 20 |
+| `ato_stuffing_detected_total` | 5 |
+| `ato_ratelimit_blocks_total` | 1 |
+| `ato_stepup_issued_total` | 2 |
+| `ato_sensitive_blocked_total` | 3 |
+| `ato_sensitive_held_total` | 1 |
+| `ato_scam_flagged_total` | 6 |
+| `ato_risk_flagged_total` | 5 |
+| `ato_audit_appended_total` | 32 |
+
+The sensitive-blocked counter is the three service-level refusals (burst, email change, price anomaly). The pending session is rejected by the role check before those counters run. The audit counter is higher than the verify snapshot because the revoke is appended after verify.
 
 ## AI safety
 

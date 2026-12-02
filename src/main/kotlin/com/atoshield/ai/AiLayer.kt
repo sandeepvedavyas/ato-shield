@@ -336,7 +336,9 @@ class ScamDetectionService(
         val model = primary ?: parseScam(fallback.complete(system, user))
         val reasons = LinkedHashSet<String>()
         reasons.addAll(heuristic.reasons)
-        model?.reasons?.filter { it in LlmOutputValidator.ALLOWED_REASONS }?.forEach { reasons += it }
+        if (model?.scam == true) {
+            model.reasons.filter { it in LlmOutputValidator.ALLOWED_REASONS && it != "OTHER" }.forEach { reasons += it }
+        }
         val scam = heuristic.reasons.isNotEmpty() || (model?.scam == true && (model.confidence >= 0.6))
         if (!scam) reasons.clear()
         val confidence = when {
