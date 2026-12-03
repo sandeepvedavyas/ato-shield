@@ -48,6 +48,7 @@ In plain terms:
 | Diagrams | [docs/architecture.md](docs/architecture.md) |
 | Threat model | [docs/threat-model.md](docs/threat-model.md) |
 | Demo walkthrough | [docs/demo.md](docs/demo.md) |
+| Recorded build and demo results | [docs/test-results/](docs/test-results/) |
 | HTTP API | [docs/api.md](docs/api.md) |
 | Decision records | [docs/adr/](docs/adr/) |
 
@@ -79,7 +80,7 @@ Stop the stack with `docker compose down`.
 
 ## Measured demo
 
-The current `./scripts/demo.sh` prints `65 checks passed`. That count is the original stuffing-to-payout checks plus the incident checks (MFA bypass, logout storm, stored XSS, credential lockout, and leaked service credentials). The table below is the earlier measurement of the original scenario only, kept so the Prometheus series stay explained. The dealer is `example-dealer@example.com`. Home address `203.0.113.10` is stubbed as Home City. `198.51.100.0/24` is stubbed as Remote Region with reputation 85.
+The clean `./scripts/demo.sh` recorded in [docs/test-results/](docs/test-results/) prints `65 checks passed`, and `./gradlew clean build` on the same commit ran 26 tests with 0 failures. The 65 checks are the original stuffing-to-payout checks plus the incident checks (MFA bypass, logout storm, stored XSS, credential lockout, and leaked service credentials). The table below is the earlier measurement of the original scenario only, kept so the Prometheus series stay explained. The dealer is `example-dealer@example.com`. Home address `203.0.113.10` is stubbed as Home City. `198.51.100.0/24` is stubbed as Remote Region with reputation 85.
 
 Compose overrides two defaults for this run: pair-failure limit `4` (YAML default `8`) and listing-burst threshold `2` (YAML default `10`). Stuffing distinct-username threshold stays `8`.
 
