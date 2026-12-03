@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.atoshield.PolicyTests" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-03T00:21:55.948Z" hostname="cursor" time="0.029">
+  <properties/>
+  <testcase name="stuffingBlocksTheIpButManyIpsOnlyForceStepUp()" classname="com.atoshield.PolicyTests" time="0.0"/>
+  <testcase name="hibpParserIgnoresPaddingAndRemoteSendsAddPadding()" classname="com.atoshield.PolicyTests" time="0.024"/>
+  <testcase name="sameDeviceInHomeCityIsAllowed()" classname="com.atoshield.PolicyTests" time="0.001"/>
+  <testcase name="ibanChecksumAndPriceDrop()" classname="com.atoshield.PolicyTests" time="0.0"/>
+  <testcase name="pwnedPasswordForcesStepUpWithoutALockoutDecision()" classname="com.atoshield.PolicyTests" time="0.001"/>
+  <testcase name="passkeyIsOfferedWhenEnrolledAndCanBeRequired()" classname="com.atoshield.PolicyTests" time="0.0"/>
+  <testcase name="progressiveDelayStaysOnThePairAndIsCapped()" classname="com.atoshield.PolicyTests" time="0.0"/>
+  <testcase name="homeCityToRemoteRegionIsImpossibleAMinuteLater()" classname="com.atoshield.PolicyTests" time="0.001"/>
+  <testcase name="auditChainDetectsATamperedPayload()" classname="com.atoshield.PolicyTests" time="0.0"/>
+  <testcase name="accountCounterDoesNotHardLockBelowTheCeiling()" classname="com.atoshield.PolicyTests" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

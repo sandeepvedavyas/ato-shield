@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: ato-shield
+    orgId: 1
+    folder: ATO Shield
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

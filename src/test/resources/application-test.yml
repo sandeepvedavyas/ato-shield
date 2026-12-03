@@ -1,0 +1,38 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    listener:
+      missing-topics-fatal: false
+    admin:
+      fail-fast: false
+
+logging:
+  level:
+    root: warn
+    com.atoshield: info
+
+ato:
+  trust-client-ip-header: true
+  public-base-url: http://localhost
+  password:
+    memory-kib: 4096
+    iterations: 1
+    parallelism: 1
+  delay:
+    base-ms: 0
+    cap-ms: 0
+  hibp:
+    mode: offline
+  ai:
+    mode: fallback
+  market:
+    listing-burst-threshold: 3
+  rate-limit:
+    pair-failure-limit: 4
+    ip-limit: 80
+    account-soft-failures: 12
+  stuffing:
+    distinct-usernames: 8
+    distinct-ips: 6

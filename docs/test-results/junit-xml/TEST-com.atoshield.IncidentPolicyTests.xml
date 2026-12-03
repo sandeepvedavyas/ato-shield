@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.atoshield.IncidentPolicyTests" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-03T00:21:55.785Z" hostname="cursor" time="0.004">
+  <properties/>
+  <testcase name="cidrAllowListIsPrefixBased()" classname="com.atoshield.IncidentPolicyTests" time="0.002"/>
+  <testcase name="keyUsePolicyRevokesOnNewCountryButNotOnIpMiss()" classname="com.atoshield.IncidentPolicyTests" time="0.001"/>
+  <testcase name="xssSignalAndSanitizerKeepSafeText()" classname="com.atoshield.IncidentPolicyTests" time="0.001"/>
+  <testcase name="secretPatternsIgnoreDemoKeys()" classname="com.atoshield.IncidentPolicyTests" time="0.0"/>
+  <testcase name="unknownDeviceCannotRevokeOwnerSession()" classname="com.atoshield.IncidentPolicyTests" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

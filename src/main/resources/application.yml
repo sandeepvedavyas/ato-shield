@@ -1,0 +1,151 @@
+server:
+  port: 8088
+  error:
+    include-message: never
+    include-stacktrace: never
+
+spring:
+  application:
+    name: ato-shield
+  datasource:
+    url: jdbc:postgresql://localhost:15432/atoshield
+    username: atoshield
+    password: atoshield
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: localhost
+      port: 16379
+  kafka:
+    bootstrap-servers: localhost:19092
+    admin:
+      fail-fast: false
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: ato-shield
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      missing-topics-fatal: false
+  mail:
+    host: localhost
+    port: 11025
+    properties:
+      mail.smtp.auth: false
+      mail.smtp.starttls.enable: false
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      application: ato-shield
+
+info:
+  app:
+    name: ato-shield
+    description: Marketplace account-takeover defense
+
+ato:
+  public-base-url: http://localhost:18088
+  # Demo compose turns this on. Production gateways must overwrite the header; do not trust a browser-supplied value on an exposed port.
+  trust-client-ip-header: false
+  client-ip-header: X-Client-Ip
+  mail-from: ato-shield@localhost
+  password:
+    memory-kib: 16384
+    iterations: 2
+    parallelism: 1
+    salt-bytes: 16
+    hash-bytes: 32
+  delay:
+    base-ms: 150
+    cap-ms: 2000
+  rate-limit:
+    window: 15m
+    ip-limit: 40
+    pair-failure-limit: 8
+    account-failure-ceiling: 200
+    account-soft-failures: 12
+    register-ip-limit: 10
+  stuffing:
+    distinct-usernames: 8
+    failure-ratio: 0.85
+    min-attempts-for-ratio: 12
+    distinct-ips: 6
+  risk:
+    step-up-at: 30
+    strong-at: 60
+    impossible-travel-kmh: 900
+  step-up:
+    otp-ttl: 10m
+    fresh-window: 10m
+    max-attempts: 5
+    require-passkey-when-enrolled: false
+    fatigue-max: 8
+    fatigue-window: 15m
+  payout:
+    cooling-off: 24h
+  account:
+    email-cooling-off: 48h
+    revert-window: 7d
+  cookies:
+    secure: false
+  alerts:
+    security-mailbox: security@localhost
+  service-accounts:
+    token-ttl: 15m
+    signature-skew: 5m
+    velocity-limit: 40
+    keys:
+      - name: demo-bound
+        secret: ${ATO_SERVICE_KEY_BOUND:atos_demo_bound_key_please_rotate}
+        scopes: audit:read,tokens:issue,secrets:scan
+        allowed-cidrs: 203.0.113.0/24,10.0.0.0/8,127.0.0.0/8
+      - name: demo-watch
+        secret: ${ATO_SERVICE_KEY_WATCH:atos_demo_watch_key_please_rotate}
+        scopes: audit:read,tokens:issue
+        allowed-cidrs: ""
+  market:
+    listing-burst-threshold: 10
+    listing-burst-window: 15m
+    max-price-drop-ratio: 0.5
+    vehicle-floor-cents: 500000
+  hibp:
+    mode: offline
+    remote-base-url: https://api.pwnedpasswords.com
+  ai:
+    mode: auto
+    base-url: ${LLM_BASE_URL:}
+    api-key: ${LLM_API_KEY:}
+    model: ${LLM_MODEL:chat-model}
+  webauthn:
+    rp-id: localhost
+    rp-name: ato-shield
+    origin: http://localhost:18088
+  session-ttl: 12h
+  otp-pepper: ${ATO_OTP_PEPPER:dev-pepper-change-me}
+  kafka:
+    login-topic: ato.login.events
+    risk-topic: ato.risk.events

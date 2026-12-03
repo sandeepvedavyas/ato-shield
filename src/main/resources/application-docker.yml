@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/atoshield
+    username: atoshield
+    password: atoshield
+  data:
+    redis:
+      host: redis
+      port: 6379
+  kafka:
+    bootstrap-servers: kafka:9092
+  mail:
+    host: mailpit
+    port: 1025
+
+ato:
+  trust-client-ip-header: true
+  public-base-url: http://localhost:18088
+  webauthn:
+    origin: http://localhost:18088
+    rp-id: localhost

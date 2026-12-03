@@ -1,0 +1,267 @@
+==> building the jar
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :checkKotlinGradlePluginConfigurationErrors
+> Task :compileKotlin UP-TO-DATE
+> Task :compileJava NO-SOURCE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :resolveMainClassName UP-TO-DATE
+> Task :bootJar UP-TO-DATE
+
+[Incubating] Problems report is available at: file:///agent/repos/ato-shield/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 7s
+5 actionable tasks: 1 executed, 4 up-to-date
+==> starting compose
+time="2026-12-03T00:22:49Z" level=warning msg="Docker Compose is configured to build using Bake, but buildx isn't installed"
+#0 building with "default" instance using docker driver
+
+#1 [app internal] load build definition from Dockerfile
+#1 transferring dockerfile: 366B done
+#1 DONE 0.0s
+
+#2 [app internal] load metadata for docker.io/library/eclipse-temurin:21-jre-jammy
+#2 DONE 0.1s
+
+#3 [app internal] load .dockerignore
+#3 transferring context: 172B done
+#3 DONE 0.0s
+
+#4 [app internal] load build context
+#4 transferring context: 104B done
+#4 DONE 0.0s
+
+#5 [app 1/4] FROM docker.io/library/eclipse-temurin:21-jre-jammy@sha256:a1f290685211bdddc1bae17d9de360807e6e2c21db84111d9420416786905e9c
+#5 resolve docker.io/library/eclipse-temurin:21-jre-jammy@sha256:a1f290685211bdddc1bae17d9de360807e6e2c21db84111d9420416786905e9c done
+#5 DONE 0.0s
+
+#6 [app 2/4] RUN apt-get update     && apt-get install -y --no-install-recommends curl     && rm -rf /var/lib/apt/lists/*     && useradd --system --uid 10001 --create-home app
+#6 CACHED
+
+#7 [app 3/4] WORKDIR /app
+#7 CACHED
+
+#8 [app 4/4] COPY build/libs/ato-shield.jar /app/app.jar
+#8 CACHED
+
+#9 [app] exporting to image
+#9 exporting layers done
+#9 exporting manifest sha256:dc602044a5ee1cf55bca9f02ff8ff53902ea7afa01fee4fe3329c6fe757ce366 done
+#9 exporting config sha256:04fb293295b7dbc71d13674aa4f8a68213c97d8b927a8ddc9f3d69340accb964 done
+#9 exporting attestation manifest sha256:8602e5530fa64d9927aaac337d0cd55ca01e3b1ce3ff0a6fc1815750ecc23f88 done
+#9 exporting manifest list sha256:7089a617577d7b28ff4ee169a7d211ef28cca8198a8e6b837e405d311b634b16 done
+#9 naming to docker.io/library/ato-shield-app:latest done
+#9 unpacking to docker.io/library/ato-shield-app:latest done
+#9 DONE 0.0s
+
+#10 [app] resolving provenance for metadata file
+#10 DONE 0.0s
+ app  Built
+ Network ato-shield_default  Creating
+ Network ato-shield_default  Created
+ Container ato-shield-postgres-1  Creating
+ Container ato-shield-redis-1  Creating
+ Container ato-shield-kafka-1  Creating
+ Container ato-shield-mailpit-1  Creating
+ Container ato-shield-mailpit-1  Created
+ Container ato-shield-kafka-1  Created
+ Container ato-shield-redis-1  Created
+ Container ato-shield-postgres-1  Created
+ Container ato-shield-app-1  Creating
+ Container ato-shield-app-1  Created
+ Container ato-shield-prometheus-1  Creating
+ Container ato-shield-prometheus-1  Created
+ Container ato-shield-grafana-1  Creating
+ Container ato-shield-grafana-1  Created
+ Container ato-shield-mailpit-1  Starting
+ Container ato-shield-kafka-1  Starting
+ Container ato-shield-postgres-1  Starting
+ Container ato-shield-redis-1  Starting
+ Container ato-shield-kafka-1  Started
+ Container ato-shield-postgres-1  Started
+ Container ato-shield-redis-1  Started
+ Container ato-shield-mailpit-1  Started
+ Container ato-shield-kafka-1  Waiting
+ Container ato-shield-mailpit-1  Waiting
+ Container ato-shield-postgres-1  Waiting
+ Container ato-shield-redis-1  Waiting
+ Container ato-shield-redis-1  Healthy
+ Container ato-shield-mailpit-1  Healthy
+ Container ato-shield-postgres-1  Healthy
+ Container ato-shield-kafka-1  Healthy
+ Container ato-shield-app-1  Starting
+ Container ato-shield-app-1  Started
+ Container ato-shield-app-1  Waiting
+ Container ato-shield-app-1  Healthy
+ Container ato-shield-prometheus-1  Starting
+ Container ato-shield-prometheus-1  Started
+ Container ato-shield-grafana-1  Starting
+ Container ato-shield-grafana-1  Started
+ Container ato-shield-kafka-1  Waiting
+ Container ato-shield-mailpit-1  Waiting
+ Container ato-shield-app-1  Waiting
+ Container ato-shield-prometheus-1  Waiting
+ Container ato-shield-grafana-1  Waiting
+ Container ato-shield-postgres-1  Waiting
+ Container ato-shield-redis-1  Waiting
+ Container ato-shield-postgres-1  Healthy
+ Container ato-shield-prometheus-1  Healthy
+ Container ato-shield-mailpit-1  Healthy
+ Container ato-shield-grafana-1  Healthy
+ Container ato-shield-kafka-1  Healthy
+ Container ato-shield-redis-1  Healthy
+ Container ato-shield-app-1  Healthy
+==> replaying the credential-stuffing-to-payout-fraud attack scenario
+[ok] register dealer: expected 201, actual 201 (example-dealer@example.com)
+[ok] home login: expected AUTHENTICATED, actual AUTHENTICATED (score=0 http=200)
+[ok] session cookie is HttpOnly: expected True, actual True (ato_session=3tbDzNLV9Xl7)
+[ok] csrf cookie is readable: expected True, actual True (samesite-without-httponly)
+[ok] cookie post requires csrf: expected CSRF_REQUIRED, actual CSRF_REQUIRED (http=403)
+[ok] login ignores client session: expected True, actual True (http=200)
+[ok] proposed session rejected: expected UNAUTHENTICATED, actual UNAUTHENTICATED (http=401)
+[ok] publish Blue wagon 2019: expected PUBLISHED, actual PUBLISHED (http=201)
+[ok] publish Green hatchback 2021: expected PUBLISHED, actual PUBLISHED (http=201)
+[ok] credential stuffing blocked: expected STUFFING_BLOCKED, actual STUFFING_BLOCKED (blocked=5 failed_before=7)
+[ok] pair spray then 429: expected RATE_LIMIT_PAIR, actual RATE_LIMIT_PAIR (delays_ms=[0, 150, 300, 600] http=429)
+[ok] dealer still signs in: expected AUTHENTICATED, actual AUTHENTICATED (score=0 http=200)
+[ok] new country login: expected STEP_UP_REQUIRED, actual STEP_UP_REQUIRED (score=140 signals=['NEW_DEVICE', 'NEW_COUNTRY', 'IMPOSSIBLE_TRAVEL', 'IP_REPUTATION_HIGH', 'SUBNET_STUFFING'])
+[ok] attacker IBAN: expected STEP_UP_REQUIRED, actual STEP_UP_REQUIRED (http=403)
+[ok] attacker email change: expected STEP_UP_REQUIRED, actual STEP_UP_REQUIRED (http=403)
+[ok] attacker listing: expected STEP_UP_REQUIRED, actual STEP_UP_REQUIRED (http=403)
+[ok] attacker wrong OTP: expected STEP_UP_FAILED, actual STEP_UP_FAILED (http=401)
+[ok] otp attempt lock: expected OTP_LOCKED, actual OTP_LOCKED (http=401)
+[ok] otp replay rejected: expected OTP_REPLAY, actual OTP_REPLAY (http=401)
+[ok] mfa lock mail: expected True, actual True (subject matched)
+[ok] logout storm blocked: expected OWNER_SESSION_PROTECTED, actual OWNER_SESSION_PROTECTED (http=403)
+[ok] owner session survives storm: expected 200, actual 200 (list)
+[ok] owner wins recovery: expected True, actual True (locked=1 http=200)
+[ok] second attacker locked: expected UNAUTHENTICATED, actual UNAUTHENTICATED (http=401)
+[ok] listing burst: expected LISTING_BURST, actual LISTING_BURST (http=403)
+[ok] email change without step-up: expected STEP_UP_REQUIRED, actual STEP_UP_REQUIRED (http=403)
+[ok] owner OTP: expected VERIFIED, actual VERIFIED (http=200)
+[ok] IBAN cooling-off: expected HELD, actual HELD (effectiveAt=2026-12-04T00:23:13.888658964Z http=202)
+[ok] mass price edit: expected PRICE_ANOMALY, actual PRICE_ANOMALY (http=409 flagged=True)
+[ok] price unchanged: expected 1890000, actual 1890000 (http=200)
+[ok] scam listing: expected QUARANTINED, actual QUARANTINED (reasons=['OFF_PLATFORM_PAYMENT', 'TOO_GOOD_PRICE'] http=201)
+[ok] copied listing: expected QUARANTINED, actual QUARANTINED (reasons=['COPIED_TEXT'] http=201)
+[ok] prompt injection kept flagged: expected True, actual True (status=QUARANTINED reasons=['OFF_PLATFORM_PAYMENT', 'TOO_GOOD_PRICE', 'PROMPT_INJECTION'])
+[ok] stored xss quarantined: expected True, actual True (reasons=['STORED_XSS'] http=201)
+[ok] clean listing published: expected PUBLISHED, actual PUBLISHED (http=201)
+[ok] listing page csp nonce: expected True, actual True (http=200)
+[ok] csp report quarantines: expected True, actual True (http=202)
+[ok] catalog hides quarantined: expected False, actual False (public=2 http=200)
+[ok] audit chain: expected True, actual True (records=43 head=b9f61022404a)
+[ok] incident summary: expected high, actual high (source=fallback http=200)
+[ok] credential change re-challenge: expected STEP_UP_PURPOSE, actual STEP_UP_PURPOSE (http=403)
+[ok] email change cooling-off: expected HELD, actual HELD (effectiveAt=2026-12-05T00:23:14.254485158Z http=200)
+[ok] pending email cannot sign in: expected BAD_CREDENTIALS, actual BAD_CREDENTIALS (http=401)
+[ok] email revert: expected REVERTED, actual REVERTED (http=200)
+[ok] password change accepted: expected UPDATED, actual UPDATED (http=200)
+[ok] old password rejected: expected BAD_CREDENTIALS, actual BAD_CREDENTIALS (http=401)
+[ok] mfa fatigue: expected MFA_FATIGUE, actual MFA_FATIGUE (http=429)
+[ok] mfa fatigue mail: expected True, actual True (subject matched)
+[ok] password revert: expected PASSWORD, actual PASSWORD (http=200)
+[ok] password works after revert: expected AUTHENTICATED, actual AUTHENTICATED (http=200)
+[ok] recovery accepted: expected 202, actual 202 (ACCEPTED)
+[ok] recovery downgrade blocked: expected RECOVERY_DOWNGRADE_BLOCKED, actual RECOVERY_DOWNGRADE_BLOCKED (http=403)
+[ok] support recovery verified: expected RECOVERY_VERIFIED, actual RECOVERY_VERIFIED (http=200)
+[ok] this wasn't me: expected SESSIONS_REVOKED, actual SESSIONS_REVOKED (sessions=0 http=200)
+[ok] attacker session dead: expected UNAUTHENTICATED, actual UNAUTHENTICATED (http=401)
+[ok] service token issued: expected 200, actual 200 (scopes=['audit:read'])
+[ok] service scope denied: expected SCOPE_DENIED, actual SCOPE_DENIED (http=403)
+[ok] service audit verify: expected True, actual True (http=200)
+[ok] secret scan hit: expected True, actual True (rules=['ato-live-service-key'])
+[ok] bound key ip denied: expected KEY_IP_DENIED, actual KEY_IP_DENIED (http=403)
+[ok] bound key still works: expected 200, actual 200 (sat_rV_u)
+[ok] watch key baseline: expected 200, actual 200 (2026-12-03T00:38:15.275134676Z)
+[ok] watch key anomaly: expected KEY_ANOMALY, actual KEY_ANOMALY (http=401)
+[ok] revoked credential blocked: expected KEY_REVOKED, actual KEY_REVOKED (http=401)
+[ok] gitleaks config: expected True, actual True (rule and workflow present)
+
+Prometheus totals
+  ato_login_attempts_total 25
+  ato_stuffing_detected_total 5
+  ato_ratelimit_blocks_total 1
+  ato_stepup_issued_total 8
+  ato_sensitive_blocked_total 4
+  ato_sensitive_held_total 3
+  ato_scam_flagged_total 8
+  ato_audit_appended_total 67
+  ato_risk_flagged_total 8
+
+| Check | Expected | Actual | Evidence |
+| --- | --- | --- | --- |
+| register dealer | 201 | 201 | example-dealer@example.com |
+| home login | AUTHENTICATED | AUTHENTICATED | score=0 http=200 |
+| session cookie is HttpOnly | True | True | ato_session=3tbDzNLV9Xl7 |
+| csrf cookie is readable | True | True | samesite-without-httponly |
+| cookie post requires csrf | CSRF_REQUIRED | CSRF_REQUIRED | http=403 |
+| login ignores client session | True | True | http=200 |
+| proposed session rejected | UNAUTHENTICATED | UNAUTHENTICATED | http=401 |
+| publish Blue wagon 2019 | PUBLISHED | PUBLISHED | http=201 |
+| publish Green hatchback 2021 | PUBLISHED | PUBLISHED | http=201 |
+| credential stuffing blocked | STUFFING_BLOCKED | STUFFING_BLOCKED | blocked=5 failed_before=7 |
+| pair spray then 429 | RATE_LIMIT_PAIR | RATE_LIMIT_PAIR | delays_ms=[0, 150, 300, 600] http=429 |
+| dealer still signs in | AUTHENTICATED | AUTHENTICATED | score=0 http=200 |
+| new country login | STEP_UP_REQUIRED | STEP_UP_REQUIRED | score=140 signals=['NEW_DEVICE', 'NEW_COUNTRY', 'IMPOSSIBLE_TRAVEL', 'IP_REPUTATION_HIGH', 'SUBNET_STUFFING'] |
+| attacker IBAN | STEP_UP_REQUIRED | STEP_UP_REQUIRED | http=403 |
+| attacker email change | STEP_UP_REQUIRED | STEP_UP_REQUIRED | http=403 |
+| attacker listing | STEP_UP_REQUIRED | STEP_UP_REQUIRED | http=403 |
+| attacker wrong OTP | STEP_UP_FAILED | STEP_UP_FAILED | http=401 |
+| otp attempt lock | OTP_LOCKED | OTP_LOCKED | http=401 |
+| otp replay rejected | OTP_REPLAY | OTP_REPLAY | http=401 |
+| mfa lock mail | True | True | subject matched |
+| logout storm blocked | OWNER_SESSION_PROTECTED | OWNER_SESSION_PROTECTED | http=403 |
+| owner session survives storm | 200 | 200 | list |
+| owner wins recovery | True | True | locked=1 http=200 |
+| second attacker locked | UNAUTHENTICATED | UNAUTHENTICATED | http=401 |
+| listing burst | LISTING_BURST | LISTING_BURST | http=403 |
+| email change without step-up | STEP_UP_REQUIRED | STEP_UP_REQUIRED | http=403 |
+| owner OTP | VERIFIED | VERIFIED | http=200 |
+| IBAN cooling-off | HELD | HELD | effectiveAt=2026-12-04T00:23:13.888658964Z http=202 |
+| mass price edit | PRICE_ANOMALY | PRICE_ANOMALY | http=409 flagged=True |
+| price unchanged | 1890000 | 1890000 | http=200 |
+| scam listing | QUARANTINED | QUARANTINED | reasons=['OFF_PLATFORM_PAYMENT', 'TOO_GOOD_PRICE'] http=201 |
+| copied listing | QUARANTINED | QUARANTINED | reasons=['COPIED_TEXT'] http=201 |
+| prompt injection kept flagged | True | True | status=QUARANTINED reasons=['OFF_PLATFORM_PAYMENT', 'TOO_GOOD_PRICE', 'PROMPT_INJECTION'] |
+| stored xss quarantined | True | True | reasons=['STORED_XSS'] http=201 |
+| clean listing published | PUBLISHED | PUBLISHED | http=201 |
+| listing page csp nonce | True | True | http=200 |
+| csp report quarantines | True | True | http=202 |
+| catalog hides quarantined | False | False | public=2 http=200 |
+| audit chain | True | True | records=43 head=b9f61022404a |
+| incident summary | high | high | source=fallback http=200 |
+| credential change re-challenge | STEP_UP_PURPOSE | STEP_UP_PURPOSE | http=403 |
+| email change cooling-off | HELD | HELD | effectiveAt=2026-12-05T00:23:14.254485158Z http=200 |
+| pending email cannot sign in | BAD_CREDENTIALS | BAD_CREDENTIALS | http=401 |
+| email revert | REVERTED | REVERTED | http=200 |
+| password change accepted | UPDATED | UPDATED | http=200 |
+| old password rejected | BAD_CREDENTIALS | BAD_CREDENTIALS | http=401 |
+| mfa fatigue | MFA_FATIGUE | MFA_FATIGUE | http=429 |
+| mfa fatigue mail | True | True | subject matched |
+| password revert | PASSWORD | PASSWORD | http=200 |
+| password works after revert | AUTHENTICATED | AUTHENTICATED | http=200 |
+| recovery accepted | 202 | 202 | ACCEPTED |
+| recovery downgrade blocked | RECOVERY_DOWNGRADE_BLOCKED | RECOVERY_DOWNGRADE_BLOCKED | http=403 |
+| support recovery verified | RECOVERY_VERIFIED | RECOVERY_VERIFIED | http=200 |
+| this wasn't me | SESSIONS_REVOKED | SESSIONS_REVOKED | sessions=0 http=200 |
+| attacker session dead | UNAUTHENTICATED | UNAUTHENTICATED | http=401 |
+| service token issued | 200 | 200 | scopes=['audit:read'] |
+| service scope denied | SCOPE_DENIED | SCOPE_DENIED | http=403 |
+| service audit verify | True | True | http=200 |
+| secret scan hit | True | True | rules=['ato-live-service-key'] |
+| bound key ip denied | KEY_IP_DENIED | KEY_IP_DENIED | http=403 |
+| bound key still works | 200 | 200 | sat_rV_u |
+| watch key baseline | 200 | 200 | 2026-12-03T00:38:15.275134676Z |
+| watch key anomaly | KEY_ANOMALY | KEY_ANOMALY | http=401 |
+| revoked credential blocked | KEY_REVOKED | KEY_REVOKED | http=401 |
+| gitleaks config | True | True | rule and workflow present |
+
+65 checks passed
