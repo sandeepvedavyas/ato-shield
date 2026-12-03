@@ -10,10 +10,12 @@ regex = '''atos_live_[A-Za-z0-9_\-]{20,}'''
 keywords = ["atos_live_"]
 
 [allowlist]
-description = "Demo credentials and examples in tests"
+description = "Demo credentials, examples in tests, and archived JUnit logs"
 paths = [
   '''src/test/''',
   '''docs/runbooks/leaked-cloud-credentials.md''',
+  '''docs/test-results/junit-xml/''',
+  '''docs/test-results/junit-html/''',
 ]
 regexes = [
   '''atos_demo_[A-Za-z0-9_\-]+''',

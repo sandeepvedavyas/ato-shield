@@ -39,6 +39,8 @@ Nothing was flaky on these runs. One earlier `./scripts/demo.sh` against a Postg
 
 Every test name and its JUnit time is in [junit-summary.md](junit-summary.md). Raw XML is in [junit-xml/](junit-xml/). The HTML report is [junit-html/index.html](junit-html/index.html). The Gradle console is [gradle-build.txt](gradle-build.txt).
 
+The archived `DefenseIT` log includes the line Spring Security prints at startup, `Using generated security password`, followed by a random value for the unused default account. This service never uses that account. `.gitleaks.toml` allowlists `docs/test-results/junit-xml/` and `docs/test-results/junit-html/` so that log line does not fail the secret scan. `demo-output.txt` and the rest of the tree stay in the scan.
+
 `DefenseIT` is the only class that starts Postgres, Redis, and Kafka. Its suite time does not include most of the container boot, which is in the Gradle log.
 
 ## Demo checks by scenario
