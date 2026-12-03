@@ -9,6 +9,7 @@ import com.atoshield.domain.WebAuthnChallenge
 import com.atoshield.domain.WebAuthnChallengeRepository
 import com.atoshield.domain.WebAuthnCredential
 import com.atoshield.domain.WebAuthnCredentialRepository
+import com.atoshield.notify.NotificationService
 import com.atoshield.stepup.StepUpService
 import com.webauthn4j.WebAuthnManager
 import com.webauthn4j.converter.util.ObjectConverter
@@ -34,6 +35,7 @@ class WebAuthnService(
     private val credentials: WebAuthnCredentialRepository,
     private val challenges: WebAuthnChallengeRepository,
     private val stepUp: StepUpService,
+    private val notifications: NotificationService,
     private val audit: AuditService,
     private val properties: AtoProperties,
     private val clock: Clock,
@@ -113,6 +115,8 @@ class WebAuthnService(
             ),
         )
         audit.append(principal.userId, "PASSKEY_ENROLLED", "user", principal.userId.toString(), mapOf("credential" to encodedId.take(16)))
+        val enrolled = users.findById(principal.userId).orElseThrow()
+        notifications.mfaChanged(enrolled, "A passkey was enrolled on this dealer account.")
     }
 
     @Transactional
@@ -141,7 +145,7 @@ class WebAuthnService(
     }
 
     @Transactional
-    fun finishAssertion(principal: DealerPrincipal, json: String) {
+    fun finishAssertion(principal: DealerPrincipal, json: String): String {
         val parsed = try {
             manager.parseAuthenticationResponseJSON(json)
         } catch (ex: Exception) {
@@ -171,7 +175,7 @@ class WebAuthnService(
             throw invalid()
         }
         stored.signCount = record.counter
-        stepUp.markPasskey(principal)
+        return stepUp.markPasskey(principal).sessionToken
     }
 
     private fun invalid(): ApiException =

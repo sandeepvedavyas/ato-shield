@@ -139,4 +139,113 @@ class NotificationService(
             "Revoked $count session(s) after a 'this wasn't me' confirmation. The next sign-in will require a step-up.",
         )
     }
+
+    fun mfaLocked(user: UserAccount) {
+        val link = links.issue(user.id)
+        sink.send(
+            user.email,
+            "ato-shield verification locked",
+            """
+            Repeated wrong codes locked a verification challenge on ${user.displayName}.
+            If this wasn't you, revoke every session:
+            $link
+            """.trimIndent(),
+        )
+    }
+
+    fun mfaFatigue(user: UserAccount, issued: Int) {
+        val link = links.issue(user.id)
+        sink.send(
+            user.email,
+            "ato-shield verification fatigue",
+            """
+            $issued verification codes were requested in a short window.
+            Further codes are paused. If this wasn't you, revoke every session:
+            $link
+            """.trimIndent(),
+        )
+    }
+
+    fun mfaChanged(user: UserAccount, detail: String) {
+        val link = links.issue(user.id)
+        sink.send(
+            user.email,
+            "ato-shield verification method changed",
+            """
+            $detail
+
+            If this wasn't you, revoke every session:
+            $link
+            """.trimIndent(),
+        )
+    }
+
+    fun logoutStorm(user: UserAccount, detail: String) {
+        val link = links.issue(user.id)
+        sink.send(
+            user.email,
+            "ato-shield session revocation",
+            """
+            $detail
+
+            Sessions from the owner's own device were kept. Other sessions were locked.
+            If you still see a session you do not recognize, revoke every session:
+            $link
+            """.trimIndent(),
+        )
+    }
+
+    fun concurrentSession(user: UserAccount, country: String, ip: String) {
+        val link = links.issue(user.id)
+        sink.send(
+            user.email,
+            "ato-shield concurrent session",
+            """
+            A second device signed in while another session was still open.
+            Country: $country
+            IP: $ip
+
+            If this wasn't you, revoke every session:
+            $link
+            """.trimIndent(),
+        )
+    }
+
+    fun credentialChange(to: String, displayName: String, kind: String, detail: String, revertUrl: String) {
+        sink.send(
+            to,
+            "ato-shield account change",
+            """
+            $displayName: $kind
+            $detail
+
+            This link reverts the change and is valid for a limited number of days:
+            $revertUrl
+            """.trimIndent(),
+        )
+    }
+
+    fun supportRecovery(to: String, displayName: String, code: String, token: String) {
+        sink.send(
+            to,
+            "ato-shield account recovery",
+            """
+            Account recovery for $displayName.
+            support code: $code
+            token: $token
+
+            A recovery link alone cannot set a new password or turn off a passkey.
+            """.trimIndent(),
+        )
+    }
+}
+
+@Service
+class SecurityMailbox(
+    private val properties: AtoProperties,
+    private val sink: AlertSink,
+) {
+    fun send(subject: String, body: String) {
+        sink.send(properties.alerts.securityMailbox, subject, body)
+    }
 }

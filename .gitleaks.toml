@@ -1,0 +1,20 @@
+title = "ato-shield"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "ato-live-service-key"
+description = "Live service credential for an internal API"
+regex = '''atos_live_[A-Za-z0-9_\-]{20,}'''
+keywords = ["atos_live_"]
+
+[allowlist]
+description = "Demo credentials and examples in tests"
+paths = [
+  '''src/test/''',
+  '''docs/runbooks/leaked-cloud-credentials.md''',
+]
+regexes = [
+  '''atos_demo_[A-Za-z0-9_\-]+''',
+]

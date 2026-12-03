@@ -7,6 +7,8 @@ import com.atoshield.auth.DealerPrincipal
 import com.atoshield.common.ApiException
 import com.atoshield.common.Hashes
 import com.atoshield.config.AtoProperties
+import com.atoshield.domain.CspReport
+import com.atoshield.domain.CspReportRepository
 import com.atoshield.domain.Listing
 import com.atoshield.domain.ListingRepository
 import com.atoshield.domain.ListingStatus
@@ -17,6 +19,7 @@ import com.atoshield.guard.RateGuard
 import com.atoshield.metrics.SecurityMetrics
 import com.atoshield.notify.NotificationService
 import com.atoshield.policy.DescriptionDigest
+import com.atoshield.policy.HtmlSanitizer
 import com.atoshield.policy.Iban
 import com.atoshield.policy.PriceAnomalyPolicy
 import com.atoshield.stepup.StepUpService
@@ -61,6 +64,7 @@ data class PriceUpdate(val listingId: UUID, val priceCents: Int)
 class MarketplaceService(
     private val users: UserAccountRepository,
     private val listings: ListingRepository,
+    private val reports: CspReportRepository,
     private val scamDetection: ScamDetectionService,
     private val stepUp: StepUpService,
     private val rateGuard: RateGuard,
@@ -89,11 +93,13 @@ class MarketplaceService(
         val duplicate = normalized.length >= 40 && listings.countByDescriptionHash(digest) > 0
         val detection = scamDetection.detect(title, description, priceCents, duplicate)
         val status = if (detection.scam) ListingStatus.QUARANTINED else ListingStatus.PUBLISHED
+        val storedTitle = HtmlSanitizer.sanitize(title).ifBlank { "listing" }
+        val storedDescription = HtmlSanitizer.sanitize(description)
         val saved = listings.save(
             Listing(
                 dealerId = user.id,
-                title = title.trim(),
-                description = description.trim(),
+                title = storedTitle.take(160),
+                description = storedDescription.take(4000),
                 descriptionHash = digest,
                 priceCents = priceCents,
                 currency = currency.uppercase(),
@@ -259,6 +265,40 @@ class MarketplaceService(
             )
         }
 
+    @Transactional
+    fun recordCspReport(documentUri: String, violatedDirective: String, blockedUri: String?, sourceIp: String): Boolean {
+        val listingId = UUID_IN_TEXT.find(documentUri)?.value?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        reports.save(
+            CspReport(
+                listingId = listingId,
+                documentUri = documentUri.take(500),
+                violatedDirective = violatedDirective.take(200),
+                blockedUri = blockedUri?.take(500),
+                sourceIp = sourceIp.take(64),
+                createdAt = clock.instant(),
+            ),
+        )
+        metrics.increment("ato.csp.reports")
+        val listing = listingId?.let { listings.findById(it).orElse(null) } ?: return false
+        if (listing.status == ListingStatus.QUARANTINED) return true
+        listing.status = ListingStatus.QUARANTINED
+        val reasons = (listing.scamReasons?.split(",")?.filter { it.isNotBlank() } ?: emptyList()) + "CSP_VIOLATION"
+        listing.scamReasons = reasons.distinct().joinToString(",").take(500)
+        audit.append(
+            listing.dealerId,
+            "LISTING_QUARANTINED",
+            "listing",
+            listing.id.toString(),
+            mapOf("reasons" to listOf("CSP_VIOLATION"), "source" to "csp-report"),
+        )
+        metrics.increment("ato.scam.flagged", "reason", "CSP_VIOLATION")
+        val dealer = users.findById(listing.dealerId).orElse(null)
+        if (dealer != null) {
+            notifications.sensitive(dealer, "LISTING_QUARANTINED", "A browser content-security report quarantined a listing.")
+        }
+        return true
+    }
+
     fun catalog(): List<CatalogItem> {
         val published = listings.findByStatus(ListingStatus.PUBLISHED)
         return published.map { listing ->
@@ -273,6 +313,10 @@ class MarketplaceService(
         pendingIban = user.pendingIban,
         effectiveAt = user.pendingIbanEffectiveAt,
     )
+
+    private companion object {
+        val UUID_IN_TEXT: Regex = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+    }
 
     private fun toView(listing: Listing, detection: ScamDetection, burst: Boolean): ListingView = ListingView(
         id = listing.id,

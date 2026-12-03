@@ -2,7 +2,7 @@
 
 Base path `/api/v1`. JSON in and out. Errors are `{"code","message","details"}` from `ApiException` or from `SecurityConfig`. Validation errors are `400` code `VALIDATION` with `details.fields`.
 
-Authentication is `Authorization: Bearer {sessionToken}`. There is no cookie session. CSRF is disabled because of that.
+Authentication for API clients is `Authorization: Bearer {sessionToken}`. Login also sets `ato_session` (`HttpOnly`, `SameSite=Strict`) and `ato_csrf` (`SameSite=Strict`). A state-changing request that sends the session cookie must also send `X-CSRF-Token`. Bearer requests that do not send the cookie are unchanged.
 
 | Route family | Authority |
 | --- | --- |

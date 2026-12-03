@@ -16,4 +16,4 @@ Passkey enrollment calls `requireFresh`, so a brand-new low-risk session cannot 
 
 ## Consequences
 
-The demo's home session received `403 STEP_UP_REQUIRED` on IBAN and on email change until Mailpit's code was submitted. The pending takeover session never reached those methods. The window is not bound to the challenge purpose: an OTP issued for `PAYOUT_IBAN` also satisfies a price edit until it expires. Binding purpose to action is not implemented.
+The demo's home session received `403 STEP_UP_REQUIRED` on IBAN and on email change until Mailpit's code was submitted. The pending takeover session never reached those methods. The window is not bound to every action: an OTP issued for `PAYOUT_IBAN` still satisfies a price edit until it expires. Email and password changes are the exception. They call `requirePurpose`, so a login or payout step-up does not satisfy them.

@@ -9,6 +9,8 @@ interface UserAccountRepository : JpaRepository<UserAccount, UUID> {
     fun findByEmail(email: String): UserAccount?
 
     fun findByPendingIbanIsNotNullAndPendingIbanEffectiveAtBefore(instant: Instant): List<UserAccount>
+
+    fun findByPendingEmailIsNotNullAndPendingEmailEffectiveAtBefore(instant: Instant): List<UserAccount>
 }
 
 interface AuthSessionRepository : JpaRepository<AuthSession, UUID> {
@@ -27,7 +29,29 @@ interface RiskAssessmentRepository : JpaRepository<RiskAssessment, UUID> {
     fun findByUserIdOrderByCreatedAtDesc(userId: UUID, pageable: Pageable): List<RiskAssessment>
 }
 
-interface StepUpChallengeRepository : JpaRepository<StepUpChallenge, UUID>
+interface StepUpChallengeRepository : JpaRepository<StepUpChallenge, UUID> {
+    fun findFirstBySessionIdAndSucceededTrueOrderByCreatedAtDesc(sessionId: UUID): StepUpChallenge?
+}
+
+interface CredentialRevertRepository : JpaRepository<CredentialRevert, UUID> {
+    fun findByTokenHash(tokenHash: String): CredentialRevert?
+}
+
+interface SupportRecoveryRepository : JpaRepository<SupportRecovery, UUID> {
+    fun findByTokenHash(tokenHash: String): SupportRecovery?
+}
+
+interface ServiceCredentialRepository : JpaRepository<ServiceCredential, UUID> {
+    fun findByName(name: String): ServiceCredential?
+
+    fun findByKeyHash(keyHash: String): ServiceCredential?
+}
+
+interface ServiceTokenRepository : JpaRepository<ServiceToken, UUID> {
+    fun findByTokenHash(tokenHash: String): ServiceToken?
+}
+
+interface CspReportRepository : JpaRepository<CspReport, UUID>
 
 interface RecoveryTokenRepository : JpaRepository<RecoveryToken, UUID> {
     fun findByTokenHash(tokenHash: String): RecoveryToken?

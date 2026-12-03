@@ -25,7 +25,7 @@ So a dealer who just signed in from Home City with score 0 still gets `403 STEP_
 
 The mail subject is `ato-shield sign-in code`. The body contains the line `code: ` plus six digits, and a revoke link. The HTTP response contains `challengeId`, `methods`, and `expiresAt`. It does not contain the code.
 
-`verifyOtp` rejects a challenge for another session, an already consumed challenge, an expired challenge, or a challenge at `max-attempts`. A wrong code increments `attempts`, writes audit `STEP_UP_FAILED`, and returns `401 STEP_UP_FAILED`. The fifth wrong code also sets `consumed_at`. A match sets `consumed_at`, calls `activate`, writes `STEP_UP_SUCCEEDED`, and returns `stepUpUntil`.
+`verifyOtp` rejects a challenge for another session with `401 OTP_NOT_BOUND`, an already consumed challenge with `401 OTP_REPLAY`, and an expired challenge or a challenge already at `max-attempts` with `401 OTP_LOCKED`. A wrong code increments `attempts`, writes audit `STEP_UP_FAILED`, and returns `401 STEP_UP_FAILED` until the attempt limit, which locks the challenge and mails the dealer. A match sets `consumed_at` and `succeeded`, calls `activate` (which rotates the bearer), writes `STEP_UP_SUCCEEDED`, and returns `stepUpUntil` plus the new `sessionToken`. Issuing more than `ato.step-up.fatigue-max` codes in the fatigue window returns `429 MFA_FATIGUE`. Email and password changes call `requirePurpose` and ignore a step-up that was issued for a different purpose.
 
 Comparison uses `MessageDigest.isEqual` on the raw HMAC bytes.
 

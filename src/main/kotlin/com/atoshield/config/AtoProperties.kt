@@ -16,6 +16,10 @@ data class AtoProperties(
     val risk: Risk = Risk(),
     val stepUp: StepUp = StepUp(),
     val payout: Payout = Payout(),
+    val account: Account = Account(),
+    val cookies: Cookies = Cookies(),
+    val alerts: Alerts = Alerts(),
+    val serviceAccounts: ServiceAccounts = ServiceAccounts(),
     val market: Market = Market(),
     val hibp: Hibp = Hibp(),
     val ai: Ai = Ai(),
@@ -64,10 +68,39 @@ data class AtoProperties(
         val freshWindow: Duration = Duration.ofMinutes(10),
         val maxAttempts: Int = 5,
         val requirePasskeyWhenEnrolled: Boolean = false,
+        val fatigueMax: Int = 8,
+        val fatigueWindow: Duration = Duration.ofMinutes(15),
     )
 
     data class Payout(
         val coolingOff: Duration = Duration.ofHours(24),
+    )
+
+    data class Account(
+        val emailCoolingOff: Duration = Duration.ofHours(48),
+        val revertWindow: Duration = Duration.ofDays(7),
+    )
+
+    data class Cookies(
+        val secure: Boolean = false,
+    )
+
+    data class Alerts(
+        val securityMailbox: String = "security@localhost",
+    )
+
+    data class ServiceAccounts(
+        val tokenTtl: Duration = Duration.ofMinutes(15),
+        val signatureSkew: Duration = Duration.ofMinutes(5),
+        val velocityLimit: Int = 40,
+        val keys: List<ServiceKey> = emptyList(),
+    )
+
+    data class ServiceKey(
+        val name: String = "",
+        val secret: String = "",
+        val scopes: String = "",
+        val allowedCidrs: String = "",
     )
 
     data class Market(

@@ -25,11 +25,13 @@ import com.atoshield.notify.NotificationService
 import com.atoshield.policy.PasswordPolicy
 import com.atoshield.policy.ProgressiveDelay
 import com.atoshield.policy.RiskResult
+import com.atoshield.policy.SessionRevocationPolicy
 import com.atoshield.risk.RiskService
 import com.atoshield.stepup.IssuedChallenge
 import com.atoshield.stepup.StepUpService
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Instant
@@ -48,6 +50,8 @@ data class LoginResult(
     val risk: RiskResult,
     val stepUp: IssuedChallenge?,
     val delayMs: Long,
+    val sessionId: UUID,
+    val csrfToken: String,
 )
 
 @Service
@@ -132,7 +136,7 @@ class AuthService(
         return RegisteredDealer(saved.id, saved.email)
     }
 
-    fun login(emailRaw: String, password: String, fingerprint: String, ip: String, userAgent: String): LoginResult {
+    fun login(emailRaw: String, password: String, fingerprint: String, ip: String, userAgent: String, proposedSession: String?): LoginResult {
         val email = normalizeEmail(emailRaw)
         val emailHash = Hashes.sha256(email)
         val guard = rateGuard.beginLogin(ip, email)
@@ -200,6 +204,9 @@ class AuthService(
         }
 
         rateGuard.recordSuccess(ip)
+        val concurrentUnknown = sessions.findAllByUserIdAndRevokedAtIsNull(user.id)
+            .any { it.deviceFingerprint != fingerprint.trim() } &&
+            devices.findByUserIdAndFingerprint(user.id, fingerprint.trim()) == null
         val breach = pwned.check(password)
         val risk = riskService.assess(
             user = user,
@@ -211,7 +218,11 @@ class AuthService(
             subnetStuffing = guard.subnetFlagged,
         )
         val place = riskService.place(ip)
-        val rawToken = Tokens.random()
+        var rawToken = Tokens.random()
+        if (!proposedSession.isNullOrBlank() && proposedSession == rawToken) {
+            rawToken = Tokens.random()
+        }
+        val csrfToken = Tokens.random()
         val now = clock.instant()
         val allow = risk.decision == Decisions.ALLOW
         val session = tx.execute {
@@ -226,6 +237,7 @@ class AuthService(
                     status = SessionStatus.PENDING,
                     createdAt = now,
                     expiresAt = now.plus(properties.sessionTtl),
+                    csrfTokenHash = Hashes.sha256(csrfToken),
                 ),
             )
             if (allow) {
@@ -242,8 +254,18 @@ class AuthService(
                     "score" to risk.score,
                     "decision" to risk.decision,
                     "signals" to risk.signals.map { it.code },
+                    "clientSessionIgnored" to !proposedSession.isNullOrBlank(),
                 ),
             )
+            if (concurrentUnknown) {
+                audit.append(
+                    user.id,
+                    "CONCURRENT_SESSION",
+                    "session",
+                    created.id.toString(),
+                    mapOf("country" to place.country, "ip" to ip),
+                )
+            }
             created
         }!!
 
@@ -285,6 +307,9 @@ class AuthService(
         if (!allow) {
             notifications.signInReview(user, place.country, ip, risk.score, risk.decision)
         }
+        if (concurrentUnknown) {
+            notifications.concurrentSession(user, place.country, ip)
+        }
         metrics.increment("ato.login.attempts", "result", if (allow) "allowed" else "step_up")
         return LoginResult(
             status = if (allow) "AUTHENTICATED" else "STEP_UP_REQUIRED",
@@ -293,14 +318,98 @@ class AuthService(
             risk = risk,
             stepUp = step,
             delayMs = delay,
+            sessionId = session.id,
+            csrfToken = csrfToken,
         )
     }
 
     fun logout(principal: DealerPrincipal) {
         val session = sessions.findById(principal.sessionId).orElseThrow()
         session.revokedAt = clock.instant()
+        session.revokeReason = "logout"
         sessions.save(session)
         audit.append(principal.userId, "SESSION_REVOKED", "session", session.id.toString(), mapOf("reason" to "logout"))
+    }
+
+    fun revokeOther(principal: DealerPrincipal, targetId: UUID): Map<String, Any> {
+        val actor = sessions.findById(principal.sessionId).orElseThrow {
+            ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Sign in required.")
+        }
+        if (actor.revokedAt != null) {
+            throw ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Sign in required.")
+        }
+        val target = sessions.findById(targetId).orElseThrow {
+            ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "That session was not found.")
+        }
+        if (target.userId != actor.userId) {
+            throw ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "That session was not found.")
+        }
+        val user = users.findById(actor.userId).orElseThrow()
+        val actorOwner = ownerDevice(user, actor.deviceFingerprint)
+        val targetOwner = ownerDevice(user, target.deviceFingerprint)
+        if (SessionRevocationPolicy.protectOwner(actorOwner, targetOwner)) {
+            actor.revokedAt = clock.instant()
+            actor.revokeReason = "ATTACKER_LOCKED"
+            sessions.save(actor)
+            audit.append(
+                user.id,
+                "LOGOUT_STORM",
+                "session",
+                target.id.toString(),
+                mapOf("actorSession" to actor.id.toString(), "result" to "OWNER_SESSION_PROTECTED"),
+            )
+            notifications.logoutStorm(
+                user,
+                "A session from an unrecognized device tried to revoke the owner's session. That device was locked. Code: OWNER_SESSION_PROTECTED.",
+            )
+            metrics.increment("ato.logout.storm")
+            throw ApiException(
+                HttpStatus.FORBIDDEN,
+                "OWNER_SESSION_PROTECTED",
+                "That session belongs to the owner's device and was not revoked. The calling session was locked.",
+            )
+        }
+        if (target.revokedAt == null) {
+            target.revokedAt = clock.instant()
+            target.revokeReason = "remote_revoke"
+            target.revokedBy = actor.id
+            sessions.save(target)
+        }
+        audit.append(user.id, "SESSION_REVOKED", "session", target.id.toString(), mapOf("reason" to "remote_revoke"))
+        return mapOf("status" to "REVOKED", "sessionId" to target.id)
+    }
+
+    @Transactional
+    fun ownerWins(principal: DealerPrincipal): Int {
+        val actor = sessions.findById(principal.sessionId).orElseThrow {
+            ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Sign in required.")
+        }
+        val user = users.findById(principal.userId).orElseThrow()
+        if (!ownerDevice(user, actor.deviceFingerprint)) {
+            throw ApiException(HttpStatus.FORBIDDEN, "OWNER_DEVICE_REQUIRED", "Only a session from the owner's own device can do this.")
+        }
+        val now = clock.instant()
+        var locked = 0
+        sessions.findAllByUserIdAndRevokedAtIsNull(user.id).forEach { session ->
+            if (session.id == actor.id) return@forEach
+            if (!ownerDevice(user, session.deviceFingerprint)) {
+                session.revokedAt = now
+                session.revokeReason = "OWNER_WINS"
+                session.revokedBy = actor.id
+                locked += 1
+            }
+        }
+        audit.append(user.id, "OWNER_WINS", "user", user.id.toString(), mapOf("attackerSessionsLocked" to locked))
+        if (locked > 0) {
+            notifications.logoutStorm(user, "The owner's device locked $locked session(s) from unrecognized devices.")
+            metrics.increment("ato.logout.storm", "result", "owner_wins")
+        }
+        return locked
+    }
+
+    private fun ownerDevice(user: UserAccount, fingerprint: String): Boolean {
+        val device = devices.findByUserIdAndFingerprint(user.id, fingerprint) ?: return false
+        return device.firstCountry.equals(user.country, ignoreCase = true)
     }
 
     fun notMe(token: String): Int {
@@ -323,60 +432,4 @@ class AuthService(
         metrics.increment("ato.sessions.revoked", "reason", "not_me")
         return revoked
     }
-
-    fun changeEmail(principal: DealerPrincipal, emailRaw: String) {
-        stepUp.requireFresh(principal)
-        val email = normalizeEmail(emailRaw)
-        if (!email.contains("@") || email.length > 320) {
-            throw ApiException(HttpStatus.BAD_REQUEST, "VALIDATION", "Email is invalid.")
-        }
-        val user = users.findById(principal.userId).orElseThrow()
-        val previous = user.email
-        if (users.findByEmail(email) != null) {
-            throw ApiException(HttpStatus.CONFLICT, "EMAIL_IN_USE", "An account with that email already exists.")
-        }
-        user.email = email
-        users.save(user)
-        audit.append(user.id, "EMAIL_CHANGED", "user", user.id.toString(), mapOf("fromHash" to Hashes.sha256(previous), "toHash" to Hashes.sha256(email)))
-        notifications.sensitive(user.copyEmail(previous), "EMAIL_CHANGED", "The sign-in email for this dealer account was changed.")
-        metrics.increment("ato.sensitive.held", "action", "EMAIL_CHANGED")
-    }
-
-    fun changePassword(principal: DealerPrincipal, currentPassword: String, newPassword: String) {
-        stepUp.requireFresh(principal)
-        val user = users.findById(principal.userId).orElseThrow()
-        if (!passwords.matches(currentPassword, user.passwordHash)) {
-            throw ApiException(HttpStatus.UNAUTHORIZED, "BAD_CREDENTIALS", "Email or password is wrong.")
-        }
-        PasswordPolicy.violation(newPassword, user.email)?.let {
-            throw ApiException(HttpStatus.BAD_REQUEST, "WEAK_PASSWORD", it)
-        }
-        val breach = pwned.check(newPassword)
-        if (breach.unavailable) {
-            throw ApiException(HttpStatus.SERVICE_UNAVAILABLE, "HIBP_UNAVAILABLE", "Password breach check is unavailable. Try again shortly.")
-        }
-        if (breach.pwned) {
-            throw ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "PWNED_PASSWORD", "That password appears in known breaches. Choose another.")
-        }
-        user.passwordHash = passwords.hash(newPassword)
-        users.save(user)
-        sessions.findAllByUserIdAndRevokedAtIsNull(user.id).forEach {
-            if (it.id != principal.sessionId) it.revokedAt = clock.instant()
-        }
-        audit.append(user.id, "PASSWORD_CHANGED", "user", user.id.toString(), mapOf("otherSessionsRevoked" to true))
-        notifications.sensitive(user, "PASSWORD_CHANGED", "The password for this dealer account was changed.")
-        metrics.increment("ato.sensitive.held", "action", "PASSWORD_CHANGED")
-    }
-
-    private fun UserAccount.copyEmail(email: String): UserAccount = this.also { /* send to the previous mailbox via a shallow copy */ }
-        .let {
-            UserAccount(
-                id = it.id,
-                email = email,
-                displayName = it.displayName,
-                city = it.city,
-                country = it.country,
-                createdAt = it.createdAt,
-            )
-        }
 }

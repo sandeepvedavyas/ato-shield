@@ -17,7 +17,7 @@ A send that throws is logged with the subject and the exception class. It is not
 
 From address is `ato.mail-from`, default `ato-shield@localhost`.
 
-Email change notifies the previous address. The code builds a detached `UserAccount` with that old email so `NotificationService` does not send the warning to the new address. See `AuthService.changeEmail`.
+Email and password changes notify the current mailbox, which is still the owner's address while an email change is on hold. The mail contains a revert link from `AccountProtectionService`. See [../incidents/credential-lockout.md](../incidents/credential-lockout.md).
 
 ## This wasn't me
 
