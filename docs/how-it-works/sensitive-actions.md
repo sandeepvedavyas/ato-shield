@@ -71,7 +71,7 @@ Default threshold is 10. Compose sets `ATO_MARKET_LISTING_BURST_THRESHOLD=2`. Th
 
 Both require a fresh step-up.
 
-Email: normalized by trim and lowercase. Invalid shape is `400 VALIDATION`. Taken address is `409 EMAIL_IN_USE`. Audit `EMAIL_CHANGED` stores SHA-256 of the old and new addresses, not the addresses. The notification is sent to the previous address. Metric `ato.sensitive.held` action `EMAIL_CHANGED`. Response `{"status":"UPDATED"}`.
+Email: normalized by trim and lowercase. The caller needs a fresh step-up whose purpose is `EMAIL_CHANGE`. Invalid shape is `400 VALIDATION`. Taken address is `409 EMAIL_IN_USE`. The new address is stored as `pending_email` until `ato.account.email-cooling-off`. Sign-in keeps using the old address until then. Audit `EMAIL_CHANGE_HELD` stores SHA-256 of the addresses, not the addresses. The notification, including a revert link, is sent to the current address. Response `{"status":"HELD","pendingEmail","effectiveAt"}`.
 
 Password: current password must match or the response is `401 BAD_CREDENTIALS`. The new password runs `PasswordPolicy` and HIBP. Other sessions for the user are revoked. The current session stays. Audit `PASSWORD_CHANGED`. Metric `ato.sensitive.held` action `PASSWORD_CHANGED`.
 

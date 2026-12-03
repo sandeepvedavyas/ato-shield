@@ -24,10 +24,11 @@ In plain terms:
 1. Registration and login use Argon2id. An old bcrypt hash still verifies.
 2. Redis counts attempts per IP, per IP plus account, and per account. Stuffing heuristics block a noisy IP. They do not freeze the dealer.
 3. A correct password from a new device or a new country can be held for step-up: an email one-time code, or a WebAuthn passkey if one is enrolled.
-4. Changing the IBAN, cutting prices hard, bursting listings, or changing email or password needs a fresh step-up. An IBAN change then waits 24 hours before it becomes the live payout account.
-5. Every security-relevant change is appended to a hash-chained audit log. `GET /api/v1/audit/verify` recomputes the chain.
-6. The dealer gets email for a risky sign-in and for sensitive actions, with a "this wasn't me" link that revokes every session.
-7. Listing text is scanned for off-platform payment, too-good vehicle prices, copied text, and prompt injection. Flagged listings are stored as `QUARANTINED` and left out of the public catalog. An optional chat-completions compatible model can classify too. Its output cannot overrule a positive fraud rule, and the service runs with a deterministic fallback when no API key is set.
+4. Changing the IBAN, cutting prices hard, bursting listings, or changing email or password needs a fresh step-up. Email and password changes need a step-up issued for that action. An IBAN change waits 24 hours. An email change waits 48 hours and can be reverted from the previous mailbox. A password change can be reverted for 7 days.
+5. OTP codes are single-use, bound to the session, and locked after repeated guesses. A client cannot choose the session id. An unknown device cannot revoke the owner's session. Listing text is sanitized, encoded on the public page, and quarantined when it contains active content. Internal APIs use short-lived signed credentials that can be revoked on their own when the caller moves country.
+6. Every security-relevant change is appended to a hash-chained audit log. `GET /api/v1/audit/verify` recomputes the chain.
+7. The dealer gets email for a risky sign-in, for sensitive actions, for verification lock and fatigue, and for session revocation, with a "this wasn't me" link that revokes every session.
+8. Listing text is scanned for off-platform payment, too-good vehicle prices, copied text, prompt injection, and stored active content. Flagged listings are stored as `QUARANTINED` and left out of the public catalog. An optional chat-completions compatible model can classify too. Its output cannot overrule a positive fraud rule, and the service runs with a deterministic fallback when no API key is set.
 
 ## Feature map
 
@@ -40,9 +41,14 @@ In plain terms:
 | Hash-chained audit log | [docs/how-it-works/audit-log.md](docs/how-it-works/audit-log.md) |
 | Owner email and the revoke link | [docs/how-it-works/alerts.md](docs/how-it-works/alerts.md) |
 | Scam detection and prompt injection | [docs/how-it-works/ai-layer.md](docs/how-it-works/ai-layer.md) |
+| MFA bypass, logout storm, stored XSS, credential lockout | [docs/incidents/](docs/incidents/) |
+| Service credentials and leaked-key response | [docs/runbooks/leaked-cloud-credentials.md](docs/runbooks/leaked-cloud-credentials.md) |
+| Cloud, CI, and SaaS credential patterns | [docs/scenarios/cloud-and-tooling.md](docs/scenarios/cloud-and-tooling.md) |
+| Travel, industrial, and vehicle marketplace patterns | [docs/scenarios/business-archetypes.md](docs/scenarios/business-archetypes.md) |
 | Diagrams | [docs/architecture.md](docs/architecture.md) |
 | Threat model | [docs/threat-model.md](docs/threat-model.md) |
 | Demo walkthrough | [docs/demo.md](docs/demo.md) |
+| Recorded build and demo results | [docs/test-results/](docs/test-results/) |
 | HTTP API | [docs/api.md](docs/api.md) |
 | Decision records | [docs/adr/](docs/adr/) |
 
@@ -74,7 +80,7 @@ Stop the stack with `docker compose down`.
 
 ## Measured demo
 
-These numbers are from one `./scripts/demo.sh` run on a fresh compose stack after the classifier stopped merging a negative model verdict. The script printed `26 checks passed`. The dealer is `example-dealer@example.com`. Home address `203.0.113.10` is stubbed as Home City. `198.51.100.0/24` is stubbed as Remote Region with reputation 85.
+The clean `./scripts/demo.sh` recorded in [docs/test-results/](docs/test-results/) prints `65 checks passed`, and `./gradlew clean build` on the same commit ran 26 tests with 0 failures. The 65 checks are the original stuffing-to-payout checks plus the incident checks (MFA bypass, logout storm, stored XSS, credential lockout, and leaked service credentials). The table below is the earlier measurement of the original scenario only, kept so the Prometheus series stay explained. The dealer is `example-dealer@example.com`. Home address `203.0.113.10` is stubbed as Home City. `198.51.100.0/24` is stubbed as Remote Region with reputation 85.
 
 Compose overrides two defaults for this run: pair-failure limit `4` (YAML default `8`) and listing-burst threshold `2` (YAML default `10`). Stuffing distinct-username threshold stays `8`.
 
@@ -164,6 +170,8 @@ Boot 3.5.16 is the last open-source 3.x release. Its dependency baseline does no
 src/main/kotlin/com/atoshield/
   api/            HTTP controllers and error JSON
   auth/           registration, login, sessions, Argon2
+  account/        email hold, password revert, support recovery
+  internal/       service credentials and short-lived tokens
   guard/          Redis counters
   policy/         pure delay, stuffing, risk, IBAN, price rules
   risk/           score a login and store it

@@ -1,5 +1,7 @@
 package com.atoshield
 
+import com.atoshield.account.AccountProtectionService
+import com.atoshield.common.Hashes
 import com.atoshield.domain.AuditRecordRepository
 import com.atoshield.domain.UserAccountRepository
 import com.atoshield.market.MarketplaceService
@@ -71,6 +73,7 @@ class DefenseIT {
     @Autowired lateinit var mail: InMemoryAlertSink
     @Autowired lateinit var clock: MutableClock
     @Autowired lateinit var market: MarketplaceService
+    @Autowired lateinit var accounts: AccountProtectionService
     @Autowired lateinit var audits: AuditRecordRepository
     @Autowired lateinit var users: UserAccountRepository
     @Autowired lateinit var entityManager: EntityManager
@@ -137,7 +140,7 @@ class DefenseIT {
         assertEquals(201, post("/api/v1/auth/register", dealerJson(email), home).statusCode.value())
         val owner = post("/api/v1/auth/login", loginJson(email), home)
         assertEquals("AUTHENTICATED", owner.body!!.path("status").asText())
-        val ownerToken = owner.body!!.path("sessionToken").asText()
+        var ownerToken = owner.body!!.path("sessionToken").asText()
 
         val listing = post(
             "/api/v1/listings",
@@ -185,6 +188,7 @@ class DefenseIT {
             ownerToken,
         )
         assertEquals(200, verified.statusCode.value())
+        ownerToken = verified.body!!.path("sessionToken").asText()
 
         val options = post("/api/v1/webauthn/register/options", "{}", home, ownerToken)
         assertEquals(200, options.statusCode.value())
@@ -258,6 +262,143 @@ class DefenseIT {
     }
 
     @Test
+    fun incidentPatternsHoldTheDealerAccount() {
+        val email = "incident-${UUID.randomUUID()}@example.com"
+        val home = "203.0.113.21"
+        assertEquals(201, post("/api/v1/auth/register", dealerJson(email), home).statusCode.value())
+        val owner = post("/api/v1/auth/login", loginJson(email), home)
+        assertEquals("AUTHENTICATED", owner.body!!.path("status").asText())
+        var token = owner.body!!.path("sessionToken").asText()
+        val cookies = owner.headers["Set-Cookie"] ?: emptyList()
+        assertTrue(cookies.any { it.startsWith("ato_session=") && it.contains("HttpOnly") && it.contains("SameSite=Strict") })
+        assertTrue(cookies.any { it.startsWith("ato_csrf=") && it.contains("SameSite=Strict") && !it.contains("HttpOnly") })
+        assertTrue(owner.headers.getFirst("Content-Security-Policy")!!.contains("script-src 'nonce-"))
+        val sessionCookie = cookies.first { it.startsWith("ato_session=") }.substringBefore(";")
+        val csrfHeaders = headers(home, null)
+        csrfHeaders.add("Cookie", sessionCookie)
+        val csrf = rest.exchange("/api/v1/account/email", HttpMethod.POST, HttpEntity("""{"email":"csrf-$email"}""", csrfHeaders), JsonNode::class.java)
+        assertEquals(403, csrf.statusCode.value())
+        assertEquals("CSRF_REQUIRED", csrf.body!!.path("code").asText())
+
+        val proposedHeaders = headers(home, null)
+        proposedHeaders.add("X-Proposed-Session", "client-chosen-session-token")
+        val fixed = rest.exchange("/api/v1/auth/login", HttpMethod.POST, HttpEntity(loginJson(email), proposedHeaders), JsonNode::class.java)
+        assertEquals("AUTHENTICATED", fixed.body!!.path("status").asText())
+        assertTrue(fixed.body!!.path("sessionToken").asText() != "client-chosen-session-token")
+        assertEquals(401, get("/api/v1/listings", "client-chosen-session-token").statusCode.value())
+
+        val xss = post(
+            "/api/v1/listings",
+            """{"title":"Blue wagon note","description":"Registered 2018 wagon. <script>alert(1)</script> Inspection current in Home City.","priceCents":1890000,"currency":"EUR"}""",
+            home,
+            token,
+        )
+        assertEquals("QUARANTINED", xss.body!!.path("status").asText())
+        assertTrue(xss.body!!.path("reasons").map { it.asText() }.contains("STORED_XSS"))
+        assertFalse(xss.body!!.path("description").asText().contains("<script"))
+        val clean = post(
+            "/api/v1/listings",
+            """{"title":"Plain sedan","description":"Registered 2020 sedan with a current inspection and one owner in Home City.","priceCents":2100000,"currency":"EUR"}""",
+            home,
+            token,
+        )
+        assertEquals("PUBLISHED", clean.body!!.path("status").asText())
+        val page = rest.exchange("/listings/${clean.body!!.path("id").asText()}", HttpMethod.GET, HttpEntity<String>(headers(home, null)), String::class.java)
+        assertEquals(200, page.statusCode.value())
+        assertTrue(page.headers.getFirst("Content-Security-Policy")!!.contains("script-src 'nonce-"))
+        assertTrue(page.body!!.contains("Plain sedan"))
+        val report = post(
+            "/api/v1/security/csp-report",
+            """{"csp-report":{"document-uri":"http://localhost/listings/${clean.body!!.path("id").asText()}","violated-directive":"script-src","blocked-uri":"inline"}}""",
+            home,
+            null,
+        )
+        assertEquals(true, report.body!!.path("quarantined").asBoolean())
+        assertFalse(get("/api/v1/catalog", null).body!!.any { it.path("id").asText() == clean.body!!.path("id").asText() })
+
+        val challenge = post("/api/v1/step-up/challenges", """{"purpose":"LOGIN"}""", home, token)
+        val challengeId = challenge.body!!.path("challengeId").asText()
+        var otpCode = ""
+        repeat(5) {
+            otpCode = post("/api/v1/step-up/otp", """{"challengeId":"$challengeId","code":"000000"}""", home, token).body!!.path("code").asText()
+        }
+        assertEquals("OTP_LOCKED", otpCode)
+        assertEquals("OTP_REPLAY", post("/api/v1/step-up/otp", """{"challengeId":"$challengeId","code":"000000"}""", home, token).body!!.path("code").asText())
+        assertTrue(mail.latest(email, "verification locked") != null)
+
+        val fresh = post("/api/v1/step-up/challenges", """{"purpose":"LOGIN"}""", home, token)
+        val freshCode = otpFor(email)
+        val verified = post("/api/v1/step-up/otp", """{"challengeId":"${fresh.body!!.path("challengeId").asText()}","code":"$freshCode"}""", home, token)
+        assertEquals("VERIFIED", verified.body!!.path("status").asText())
+        token = verified.body!!.path("sessionToken").asText()
+        val wrongPurpose = post("/api/v1/account/email", """{"email":"held-$email"}""", home, token)
+        assertEquals("STEP_UP_PURPOSE", wrongPurpose.body!!.path("code").asText())
+        token = verifyPurpose(email, token, home, "EMAIL_CHANGE")
+        val held = post("/api/v1/account/email", """{"email":"held-$email"}""", home, token)
+        assertEquals("HELD", held.body!!.path("status").asText(), "${held.statusCode.value()} ${held.body}")
+        assertEquals(401, post("/api/v1/auth/login", loginJson("held-$email"), home).statusCode.value())
+        val emailRevert = Regex("revert\\?token=([A-Za-z0-9_\\-]+)").find(mail.latest(email, "account change")!!.body)!!.groupValues[1]
+        assertEquals("REVERTED", get("/api/v1/account/revert?token=$emailRevert", null).body!!.path("status").asText())
+
+        token = verifyPurpose(email, token, home, "PASSWORD_CHANGE")
+        assertEquals(200, post("/api/v1/account/password", """{"currentPassword":"$PASSWORD","newPassword":"Market-Stable-Horse-93"}""", home, token).statusCode.value())
+        assertEquals(401, post("/api/v1/auth/login", loginJson(email), home).statusCode.value())
+        val passwordRevert = Regex("revert\\?token=([A-Za-z0-9_\\-]+)").find(mail.latest(email, "account change")!!.body)!!.groupValues[1]
+        assertEquals("PASSWORD", get("/api/v1/account/revert?token=$passwordRevert", null).body!!.path("kind").asText())
+        val restored = post("/api/v1/auth/login", loginJson(email), home)
+        assertEquals("AUTHENTICATED", restored.body!!.path("status").asText())
+        token = restored.body!!.path("sessionToken").asText()
+        val liveSession = restored.body!!.path("sessionId").asText()
+
+        val attacker = post("/api/v1/auth/login", loginJson(email, fingerprint = "stolen-phone"), "198.51.100.77")
+        assertEquals("STEP_UP_REQUIRED", attacker.body!!.path("status").asText())
+        val storm = post("/api/v1/sessions/$liveSession/revoke", "{}", "198.51.100.77", attacker.body!!.path("sessionToken").asText())
+        assertEquals("OWNER_SESSION_PROTECTED", storm.body!!.path("code").asText())
+        assertEquals(200, get("/api/v1/listings", token).statusCode.value())
+        val second = post("/api/v1/auth/login", loginJson(email, fingerprint = "stolen-tablet"), "198.51.100.78")
+        val wins = post("/api/v1/sessions/owner-wins", "{}", home, token)
+        assertEquals("OWNER_WINS", wins.body!!.path("status").asText())
+        assertTrue(wins.body!!.path("attackerSessionsLocked").asInt() >= 1)
+        assertEquals(401, post("/api/v1/sessions/$liveSession/revoke", "{}", "198.51.100.78", second.body!!.path("sessionToken").asText()).statusCode.value())
+
+        assertEquals(202, post("/api/v1/auth/recovery", """{"email":"$email"}""", home, null).statusCode.value())
+        val recoveryMail = mail.latest(email, "account recovery")!!
+        val supportCode = Regex("support code: (\\d{6})").find(recoveryMail.body)!!.groupValues[1]
+        val recoveryToken = Regex("token: ([A-Za-z0-9_\\-]+)").find(recoveryMail.body)!!.groupValues[1]
+        val downgrade = post("/api/v1/auth/recovery/complete", """{"token":"$recoveryToken","newPassword":"Market-Stable-Horse-94"}""", home, null)
+        assertEquals("RECOVERY_DOWNGRADE_BLOCKED", downgrade.body!!.path("code").asText())
+        val verifiedRecovery = post("/api/v1/auth/recovery/verify", """{"token":"$recoveryToken","supportCode":"$supportCode"}""", home, null)
+        assertEquals("RECOVERY_VERIFIED", verifiedRecovery.body!!.path("status").asText())
+
+        val bound = "atos_demo_bound_key_please_rotate"
+        val watch = "atos_demo_watch_key_please_rotate"
+        val issued = serviceToken(bound, """{"scopes":["audit:read"]}""", "10.9.8.8")
+        assertEquals(200, issued.statusCode.value(), issued.body.toString())
+        val narrow = issued.body!!.path("token").asText()
+        assertEquals(
+            "SCOPE_DENIED",
+            post("/api/v1/internal/secrets/scan", """{"content":"plain text"}""", "10.9.8.8", narrow).body!!.path("code").asText(),
+        )
+        val scanToken = serviceToken(bound, """{"scopes":["audit:read","secrets:scan"]}""", "10.9.8.8").body!!.path("token").asText()
+        assertTrue(get("/api/v1/internal/audit/verify", scanToken).body!!.path("valid").asBoolean())
+        val scan = post("/api/v1/internal/secrets/scan", """{"content":"atos_live_${"a".repeat(24)}"}""", "10.9.8.8", scanToken)
+        assertEquals(true, scan.body!!.path("found").asBoolean())
+        assertEquals("KEY_IP_DENIED", serviceToken(bound, "{}", "198.51.100.77").body!!.path("code").asText())
+        assertEquals(200, serviceToken(bound, "{}", "10.9.8.9").statusCode.value())
+        assertEquals(200, serviceToken(watch, "{}", "10.9.8.8").statusCode.value())
+        assertEquals("KEY_ANOMALY", serviceToken(watch, "{}", "198.51.100.77").body!!.path("code").asText())
+        assertEquals("KEY_REVOKED", serviceToken(watch, "{}", "10.9.8.8").body!!.path("code").asText())
+
+        val dealer = users.findByEmail(email)!!
+        val nextEmail = "applied-${UUID.randomUUID()}@example.com"
+        dealer.pendingEmail = nextEmail
+        dealer.pendingEmailEffectiveAt = clock.instant().minusSeconds(5)
+        users.save(dealer)
+        accounts.applyDue()
+        assertEquals(nextEmail, users.findById(dealer.id).orElseThrow().email)
+    }
+
+    @Test
     fun listingBurstRequiresStepUp() {
         val email = "burst-${UUID.randomUUID()}@example.com"
         val home = "10.9.4.${ips.incrementAndGet()}"
@@ -280,6 +421,33 @@ class DefenseIT {
         )
         assertEquals(403, blocked.statusCode.value())
         assertEquals("LISTING_BURST", blocked.body!!.path("code").asText())
+    }
+
+    private fun verifyPurpose(email: String, token: String, home: String, purpose: String): String {
+        val issued = post("/api/v1/step-up/challenges", """{"purpose":"$purpose"}""", home, token)
+        assertEquals(200, issued.statusCode.value(), issued.body.toString())
+        val code = otpFor(email)
+        val verified = post(
+            "/api/v1/step-up/otp",
+            """{"challengeId":"${issued.body!!.path("challengeId").asText()}","code":"$code"}""",
+            home,
+            token,
+        )
+        assertEquals(200, verified.statusCode.value(), verified.body.toString())
+        return verified.body!!.path("sessionToken").asText()
+    }
+
+    private fun serviceToken(secret: String, body: String, ip: String): ResponseEntity<JsonNode> {
+        val timestamp = clock.instant().epochSecond.toString()
+        val message = "$timestamp\nPOST\n/api/v1/internal/tokens\n${Hashes.sha256(body)}"
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+        val signature = Hashes.hex(mac.doFinal(message.toByteArray(Charsets.UTF_8)))
+        val requestHeaders = headers(ip, null)
+        requestHeaders.set("X-Api-Key", secret)
+        requestHeaders.set("X-Key-Timestamp", timestamp)
+        requestHeaders.set("X-Key-Signature", signature)
+        return rest.exchange("/api/v1/internal/tokens", HttpMethod.POST, HttpEntity(body, requestHeaders), JsonNode::class.java)
     }
 
     private fun rewritePayload(seq: Long, payload: String) {

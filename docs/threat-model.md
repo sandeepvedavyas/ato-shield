@@ -133,7 +133,7 @@ flowchart TD
 | Repudiation | Dealer says they never changed the IBAN | `PAYOUT_CHANGE_HELD` audit row and the sensitive-action email. |
 | Information disclosure | Password or OTP in logs or on Kafka. Full audit dump. | Email hash on Kafka. OTP only in mail. Verify has no payloads. |
 | Denial of service | Spray the dealer email until the account locks | `429` is per IP and per pair. The account counter does not lock below the ceiling of 200. |
-| Elevation of privilege | Pending session calls payout. Low-risk session enrolls a passkey. | `SecurityConfig` role rules. `beginRegistration` calls `requireFresh`. |
+| Elevation of privilege | Pending session calls payout. Low-risk session enrolls a passkey. Recovery link sets a password. Unknown device revokes the owner. | `SecurityConfig` role rules. `beginRegistration` calls `requireFresh`. `rejectDowngrade`. `SessionRevocationPolicy`. |
 
 ## Mitigations mapped to code
 
@@ -161,6 +161,85 @@ flowchart TD
 | Prompt delimiters, schema, heuristic priority | `ai/AiLayer.kt`. |
 | Metrics | `metrics/SecurityMetrics.kt`. Names are listed in [how-it-works/login-protection.md](how-it-works/login-protection.md) and the feature pages. |
 | Authorization | `config/SecurityConfig.kt`. |
+| OTP lock, replay rejection, session binding | `stepup/StepUpService.kt`. Codes `OTP_LOCKED`, `OTP_REPLAY`, `OTP_NOT_BOUND`. |
+| Purpose-bound step-up for email and password | `StepUpService.requirePurpose`. |
+| Session fixation | Login ignores `X-Proposed-Session`. `SessionActivation.activate` rotates the bearer. |
+| MFA fatigue and MFA-change mail | `RateGuard.hit` on `otp:user`. `NotificationService.mfaFatigue`, `mfaLocked`, `mfaChanged`. |
+| Logout storm and owner-wins | `AuthService.revokeOther` and `ownerWins`. `policy/IncidentPolicies.kt` `SessionRevocationPolicy`. |
+| Stored XSS | `XssSignals`, `HtmlSanitizer`, `HtmlText`, CSP nonce header, cookie flags, CSRF on cookie sessions, `POST /api/v1/security/csp-report`. |
+| Email cooling-off, password revert, support recovery | `account/AccountProtectionService.kt`. |
+| Service credentials | `internal/ServiceAccounts.kt`. Short-lived `sat_` tokens, request signing, IP allow-list, country and ASN anomaly, revoke by credential. |
+| Secret scanning | `SecretPatterns`, `.gitleaks.toml`, `.github/workflows/secret-scan.yml`. |
+
+### Bypass MFA on a dealer account
+
+```mermaid
+flowchart TD
+  goal[Usable dealer session without the second factor]
+  goal --> brute[Guess the email code]
+  goal --> replay[Submit a used code]
+  goal --> skip[Call a sensitive route with a pending token]
+  goal --> fixate[Reuse a client-chosen session id]
+  goal --> downgrade[Set a password from a recovery link]
+  goal --> fatigue[Request codes until someone approves]
+  brute --> locked[OTP_LOCKED after max attempts]
+  replay --> once[OTP_REPLAY]
+  skip --> role[ROLE_PENDING gets 403]
+  fixate --> rotate[Server token and rotation on step-up]
+  downgrade --> blocked[RECOVERY_DOWNGRADE_BLOCKED]
+  fatigue --> pause[MFA_FATIGUE]
+```
+
+### Force the dealer out
+
+```mermaid
+flowchart TD
+  goal[Owner session revoked by someone else]
+  goal --> remote[Unknown device calls revoke]
+  goal --> many[Several revokes in a short window]
+  remote --> protect[OWNER_SESSION_PROTECTED and attacker locked]
+  many --> wins[OWNER_WINS keeps owner-device sessions]
+```
+
+### Stored XSS on a listing
+
+```mermaid
+flowchart TD
+  goal[Script runs in a buyer's browser]
+  goal --> store[Save script in listing text]
+  goal --> render[Render it as HTML]
+  goal --> act[Post a state change with the stolen session]
+  store --> quarantine[STORED_XSS quarantines the row]
+  render --> encode[Allow-list storage and encoded HTML page]
+  act --> cookie[HttpOnly session cookie and CSRF header]
+```
+
+### Lock the dealer out by changing credentials
+
+```mermaid
+flowchart TD
+  goal[Owner can no longer sign in]
+  goal --> mail[Change the sign-in email]
+  goal --> secret[Change the password]
+  mail --> hold[Pending email until cooling-off]
+  secret --> link[Revert link to the previous hash]
+  hold --> oldbox[Notice goes to the previous mailbox]
+  link --> oldbox
+```
+
+### Leaked service credential
+
+```mermaid
+flowchart TD
+  goal[Call internal APIs with a stolen key]
+  goal --> otherIp[Call from a new network]
+  goal --> otherPlace[Call from a new country or ASN]
+  goal --> fast[Burst of token exchanges]
+  otherIp --> allow[KEY_IP_DENIED when the key is bound]
+  otherPlace --> revoke[KEY_ANOMALY revokes that credential]
+  fast --> speed[KEY_VELOCITY revokes that credential]
+  revoke --> dead[Later calls are KEY_REVOKED from any IP]
+```
 
 ## Residual risk
 

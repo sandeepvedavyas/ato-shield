@@ -64,7 +64,7 @@ The script prints `[ok]` or `[FAIL]`, then a Prometheus block, then a markdown t
 
 11. **Email change without step-up.** Expect `403` code `STEP_UP_REQUIRED`. This one does increment `ato.sensitive.blocked` with action `FRESH_STEP_UP`.
 
-12. **Owner OTP.** `POST /api/v1/step-up/challenges` with purpose `PAYOUT_IBAN`. The script reads Mailpit for the subject containing `sign-in code` and the line `code: `. Expect `VERIFIED`.
+12. **Owner OTP.** `POST /api/v1/step-up/challenges` with purpose `PAYOUT_IBAN`. The script reads Mailpit for the subject containing `sign-in code` and the line `code: `. Expect `VERIFIED`. The response includes a new `sessionToken`. The pre-step-up bearer no longer works.
 
 13. **IBAN hold.** `XX52EXAMPLE0000001`. Expect HTTP 202, status `HELD`, and `effectiveAt` about 24 hours ahead. The recorded value was `2026-12-03T22:55:33.133040827Z`.
 
@@ -83,7 +83,9 @@ The script prints `[ok]` or `[FAIL]`, then a Prometheus block, then a markdown t
 
 19. **Revoke.** The script reads the mail whose subject contains `needs review`, takes `token=`, and calls `GET /api/v1/auth/not-me`. The run revoked 3 sessions. `GET /api/v1/listings` with the pending token then returned `401` code `UNAUTHENTICATED`.
 
-20. **Metrics.** The script sums `ato_*` series from `/actuator/prometheus` and fails if any of the nine names it prints is 0. The README table is that printout.
+20. **Incident phases.** After the summary, and in a few places earlier, the script checks the five incident patterns: cookie flags and CSRF, a client-chosen session id, OTP lock and replay, logout storm and owner-wins, stored XSS and a CSP report, email cooling-off and password revert, MFA fatigue, recovery downgrade, service-credential anomaly, and the gitleaks config. Each one is an `[ok]` or `[FAIL]` line. The historical numbers in the README are from the original stuffing-to-payout checks. The script's last line is the full check count.
+
+21. **Metrics.** The script sums `ato_*` series from `/actuator/prometheus` and fails if any of the nine names it prints is 0. Those nine are the original scenario's series. New counters are not in that gate.
 
 ## How to read the output
 

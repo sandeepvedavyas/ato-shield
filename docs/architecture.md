@@ -26,7 +26,7 @@ flowchart LR
 
 The dotted line is optional. With `ato.ai.mode=fallback`, or with a blank `ato.ai.api-key`, the process never calls the model. Compose sets `ATO_AI_MODE=fallback`.
 
-The browser is not trusted. Session tokens are bearer tokens, so cookie CSRF protection is disabled in `SecurityConfig`. `X-Client-Ip` is ignored unless `ato.trust-client-ip-header` is true. Compose turns that flag on. A production proxy has to overwrite the header before the flag is safe.
+The browser is not trusted. API clients send `Authorization: Bearer`. A browser can also receive `ato_session` (`HttpOnly`, `SameSite=Strict`) and `ato_csrf` (`SameSite=Strict`, not `HttpOnly`). State-changing requests that present the session cookie must send `X-CSRF-Token`. Bearer calls that do not send the cookie are not asked for that header. `X-Client-Ip` is ignored unless `ato.trust-client-ip-header` is true. Compose turns that flag on. A production proxy has to overwrite the header before the flag is safe.
 
 ## Containers and components
 
@@ -238,7 +238,7 @@ sequenceDiagram
 
 `effectiveAt` is `clock.instant()` plus `ato.payout.cooling-off` (24 hours). Writing a new pending IBAN replaces the previous pending value and restarts that clock. `applyDue` runs every 60 seconds, loads users whose `pending_iban_effective_at` is before now, copies the IBAN, and clears the pending fields.
 
-The same fresh-step-up gate is used for bulk price edits, email change, password change, and passkey enrollment. Price edits have a second rule: if any new price keeps less than `1 - max-price-drop-ratio` of the current price (default ratio 0.5), the whole batch is refused with `409 PRICE_ANOMALY` and no price is written. Listing creates over `listing-burst-threshold` in the burst window return `403 LISTING_BURST` unless `step_up_until` is still in the future. A stepped-up create over the threshold is allowed and the response sets `burstFlagged` true.
+The same fresh-step-up gate is used for bulk price edits and passkey enrollment. Email and password changes call `requirePurpose`, so a step-up issued for login or for a payout does not satisfy them. An email change is held until `ato.account.email-cooling-off`. A password change keeps a revert link for `ato.account.revert-window`. Price edits have a second rule: if any new price keeps less than `1 - max-price-drop-ratio` of the current price (default ratio 0.5), the whole batch is refused with `409 PRICE_ANOMALY` and no price is written. Listing creates over `listing-burst-threshold` in the burst window return `403 LISTING_BURST` unless `step_up_until` is still in the future. A stepped-up create over the threshold is allowed and the response sets `burstFlagged` true.
 
 ## Audit append and verify
 
@@ -393,5 +393,170 @@ Producer `acks` is `all`. `spring.kafka.admin.fail-fast` is false and a missing 
 - One process and one Kafka broker are enough to show the controls. They are not a multi-region design. The audit lock is a row lock on one Postgres primary.
 - Fixed windows are simpler than a sliding log and can double-count at a boundary. The subnet flag uses a plain TTL for that reason.
 - Heuristics before the model mean a prompt injection cannot launder an off-platform listing, and they also mean a novel scam that matches none of the patterns needs the model, which the demo does not call.
-- Bearer tokens and a disabled CSRF filter are a match. They are the wrong shape if a later UI stores the session in a cookie.
+- Bearer calls stay usable for the demo and for service tokens. Cookie sessions add `HttpOnly` and a CSRF header so a stored script cannot both read the session and post a state change.
 - Trusting `X-Client-Ip` makes the demo able to name an attacker address. It is unsafe on a port that accepts the header from the browser. The default is off. See [adr/0008-client-ip-header-off-by-default.md](adr/0008-client-ip-header-off-by-default.md).
+- Cloud audit logs drawn below are an operational feed for the runbook. This process does not call a cloud provider API.
+
+## Platform
+
+People and systems around one ato-shield deployment. The dotted cloud-audit line is not a connector in this repo. Operators follow [runbooks/leaked-cloud-credentials.md](runbooks/leaked-cloud-credentials.md) and use the provider's own audit log.
+
+```mermaid
+flowchart TB
+  subgraph clients [Clients]
+    dealer[Dealer browser]
+    buyer[Buyer]
+    caller[Service caller]
+  end
+
+  subgraph edgeTier [Edge]
+    cdn[CDN WAF and bot management]
+    gateway[API gateway]
+  end
+
+  subgraph process [ato-shield]
+    authn[Auth and session]
+    risk[Risk engine]
+    step[Step-up and MFA]
+    guard[Sensitive-action guard]
+    scanner[Listing scanner]
+    chain[Audit hash chain]
+    keyctl[Credential anomaly controls]
+    alerter[Alerting]
+  end
+
+  subgraph stores [Stores and events]
+    pg[(Postgres)]
+    redis[(Redis)]
+    loginTopic[Kafka login topic]
+    riskTopic[Kafka risk topic]
+  end
+
+  subgraph ops [Operations]
+    mailbox[Dealer mailbox]
+    prom[Prometheus]
+    graf[Grafana]
+    soc[SOC and support]
+    cloudAudit[Cloud provider audit logs]
+  end
+
+  dealer --> cdn
+  buyer --> cdn
+  caller --> cdn
+  cdn --> gateway
+  gateway --> authn
+  gateway --> risk
+  gateway --> step
+  gateway --> guard
+  gateway --> scanner
+  gateway --> keyctl
+  authn --> risk
+  authn --> step
+  guard --> step
+  scanner --> guard
+  authn --> chain
+  guard --> chain
+  scanner --> chain
+  keyctl --> chain
+  authn --> alerter
+  guard --> alerter
+  keyctl --> alerter
+  authn --> pg
+  step --> pg
+  scanner --> pg
+  chain --> pg
+  keyctl --> pg
+  risk --> redis
+  keyctl --> redis
+  authn --> loginTopic
+  guard --> riskTopic
+  alerter --> mailbox
+  prom --> gateway
+  graf --> prom
+  soc --> alerter
+  cloudAudit -.-> keyctl
+```
+
+## Deployment
+
+```mermaid
+flowchart LR
+  subgraph users [Callers]
+    humans[Dealers and buyers]
+    jobs[Internal jobs]
+  end
+
+  subgraph edgeDeploy [Edge tier]
+    waf[CDN WAF and bot management]
+    gw[API gateway]
+  end
+
+  subgraph appDeploy [Application tier]
+    app1[ato-shield instance]
+  end
+
+  subgraph dataDeploy [Data tier]
+    db[(Postgres)]
+    cache[(Redis)]
+    bus[Kafka]
+    smtp[Mailbox]
+  end
+
+  subgraph observeDeploy [Observability]
+    metrics[Prometheus]
+    board[Grafana]
+    desk[SOC and support queue]
+  end
+
+  humans --> waf
+  jobs --> waf
+  waf --> gw
+  gw --> app1
+  app1 --> db
+  app1 --> cache
+  app1 --> bus
+  app1 --> smtp
+  metrics --> app1
+  board --> metrics
+  desk --> smtp
+```
+
+One process is what this repo runs. The edge tier is where a production deployment terminates TLS, strips client-supplied IP headers, and applies bot management. Those boxes are boundaries in the diagram, not services shipped here.
+
+## Trust boundaries
+
+```mermaid
+flowchart TB
+  subgraph untrustedZone [Untrusted input]
+    browserIn[Browser and scripts]
+    listingIn[Listing title and description]
+    headerIn[X-Client-Ip]
+    reportIn[CSP report body]
+    presentedKey[Presented API key]
+  end
+
+  subgraph checked [Checked at the boundary]
+    proxyIn[Edge proxy overwrites the client IP]
+    apiIn[ato-shield]
+  end
+
+  subgraph trustedZone [Trusted after a server-side check]
+    sessionRow[Session row and step-up purpose]
+    sanitized[Sanitized listing text]
+    scopedToken[Short-lived scoped token]
+    auditRow[Hash-chained audit row]
+  end
+
+  browserIn --> proxyIn
+  headerIn --> proxyIn
+  proxyIn --> apiIn
+  listingIn --> apiIn
+  reportIn --> apiIn
+  presentedKey --> apiIn
+  apiIn --> sessionRow
+  apiIn --> sanitized
+  apiIn --> scopedToken
+  apiIn --> auditRow
+```
+
+Listing text is untrusted until `HtmlSanitizer` stores an allow-list form and `XssSignals` has decided quarantine. A presented API key is untrusted until the signature, allow-list, and anomaly checks pass. A CSP report can quarantine a listing. It cannot change a password or a payout.

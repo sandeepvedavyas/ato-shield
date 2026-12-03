@@ -104,6 +104,8 @@ class RateGuard(
 
     fun listingBurst(userId: String): Long = incr("burst:listings:$userId", properties.market.listingBurstWindow)
 
+    fun hit(name: String, window: Duration = properties.rateLimit.window): Long = incr(name, window)
+
     private fun incr(key: String, window: Duration = properties.rateLimit.window): Long {
         val redisKey = keyed(key, window)
         val count = redis.opsForValue().increment(redisKey) ?: 1

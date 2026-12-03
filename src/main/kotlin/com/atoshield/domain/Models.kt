@@ -45,6 +45,11 @@ class UserAccount(
     var pendingIbanEffectiveAt: Instant? = null,
     @Column(nullable = false)
     var recoveryRequired: Boolean = false,
+    @Column(length = 320)
+    var pendingEmail: String? = null,
+    var pendingEmailEffectiveAt: Instant? = null,
+    @Column(length = 320)
+    var previousEmail: String? = null,
     var lastAuthAt: Instant? = null,
     @Column(length = 64)
     var lastAuthIp: String? = null,
@@ -64,7 +69,7 @@ class AuthSession(
     @Column(nullable = false)
     val userId: UUID = UUID.randomUUID(),
     @Column(nullable = false, unique = true, length = 64)
-    val tokenHash: String = "",
+    var tokenHash: String = "",
     @Column(nullable = false, length = 200)
     val deviceFingerprint: String = "",
     @Column(nullable = false, length = 64)
@@ -81,6 +86,13 @@ class AuthSession(
     val expiresAt: Instant = Instant.EPOCH,
     var revokedAt: Instant? = null,
     var stepUpUntil: Instant? = null,
+    @Column(length = 64)
+    var stepUpPurpose: String? = null,
+    @Column(nullable = false, length = 64)
+    var csrfTokenHash: String = "",
+    @Column(length = 64)
+    var revokeReason: String? = null,
+    var revokedBy: UUID? = null,
 )
 
 @Entity
@@ -141,6 +153,8 @@ class StepUpChallenge(
     @Column(nullable = false)
     val expiresAt: Instant = Instant.EPOCH,
     var consumedAt: Instant? = null,
+    @Column(nullable = false)
+    var succeeded: Boolean = false,
     @Column(nullable = false)
     val createdAt: Instant = Instant.EPOCH,
 )
@@ -206,6 +220,112 @@ class AuditRecord(
     val resourceId: String? = null,
     @Column(nullable = false, length = 4000)
     val payload: String = "",
+)
+
+@Entity
+@Table(name = "credential_reverts")
+class CredentialRevert(
+    @Id
+    val id: UUID = UUID.randomUUID(),
+    @Column(nullable = false)
+    val userId: UUID = UUID.randomUUID(),
+    @Column(nullable = false, unique = true, length = 64)
+    val tokenHash: String = "",
+    @Column(nullable = false, length = 32)
+    val kind: String = "",
+    @Column(length = 255)
+    val previousPasswordHash: String? = null,
+    @Column(length = 320)
+    val previousEmail: String? = null,
+    @Column(nullable = false)
+    val expiresAt: Instant = Instant.EPOCH,
+    var consumedAt: Instant? = null,
+    @Column(nullable = false)
+    val createdAt: Instant = Instant.EPOCH,
+)
+
+@Entity
+@Table(name = "support_recoveries")
+class SupportRecovery(
+    @Id
+    val id: UUID = UUID.randomUUID(),
+    @Column(nullable = false)
+    val userId: UUID = UUID.randomUUID(),
+    @Column(nullable = false, unique = true, length = 64)
+    val tokenHash: String = "",
+    @Column(nullable = false, length = 64)
+    val codeHash: String = "",
+    @Column(nullable = false)
+    var attempts: Int = 0,
+    @Column(nullable = false)
+    val expiresAt: Instant = Instant.EPOCH,
+    var consumedAt: Instant? = null,
+    @Column(nullable = false)
+    val createdAt: Instant = Instant.EPOCH,
+)
+
+@Entity
+@Table(name = "service_credentials")
+class ServiceCredential(
+    @Id
+    val id: UUID = UUID.randomUUID(),
+    @Column(nullable = false, unique = true, length = 80)
+    var name: String = "",
+    @Column(nullable = false, unique = true, length = 64)
+    var keyHash: String = "",
+    @Column(nullable = false, length = 400)
+    var scopes: String = "",
+    @Column(nullable = false, length = 500)
+    var allowedCidrs: String = "",
+    @Column(nullable = false)
+    var createdAt: Instant = Instant.EPOCH,
+    @Column(nullable = false)
+    var expiresAt: Instant = Instant.EPOCH,
+    var revokedAt: Instant? = null,
+    @Column(length = 64)
+    var lastIp: String? = null,
+    @Column(length = 8)
+    var lastCountry: String? = null,
+    @Column(length = 32)
+    var lastAsn: String? = null,
+    @Column(nullable = false)
+    var useCount: Int = 0,
+)
+
+@Entity
+@Table(name = "service_tokens")
+class ServiceToken(
+    @Id
+    val id: UUID = UUID.randomUUID(),
+    @Column(nullable = false)
+    val credentialId: UUID = UUID.randomUUID(),
+    @Column(nullable = false, unique = true, length = 64)
+    val tokenHash: String = "",
+    @Column(nullable = false, length = 400)
+    val scopes: String = "",
+    @Column(nullable = false)
+    val expiresAt: Instant = Instant.EPOCH,
+    var revokedAt: Instant? = null,
+    @Column(nullable = false)
+    val createdAt: Instant = Instant.EPOCH,
+)
+
+@Entity
+@Table(name = "csp_reports")
+class CspReport(
+    @Id
+    val id: UUID = UUID.randomUUID(),
+    val listingId: UUID? = null,
+    @Column(nullable = false, length = 500)
+    val documentUri: String = "",
+    @Column(nullable = false, length = 200)
+    val violatedDirective: String = "",
+    @Column(length = 500)
+    val blockedUri: String? = null,
+    @Column(nullable = false, length = 64)
+    val sourceIp: String = "",
+    @Column(nullable = false)
+    val createdAt: Instant = Instant.EPOCH,
 )
 
 @Entity

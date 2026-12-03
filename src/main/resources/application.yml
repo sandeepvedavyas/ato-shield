@@ -103,8 +103,30 @@ ato:
     fresh-window: 10m
     max-attempts: 5
     require-passkey-when-enrolled: false
+    fatigue-max: 8
+    fatigue-window: 15m
   payout:
     cooling-off: 24h
+  account:
+    email-cooling-off: 48h
+    revert-window: 7d
+  cookies:
+    secure: false
+  alerts:
+    security-mailbox: security@localhost
+  service-accounts:
+    token-ttl: 15m
+    signature-skew: 5m
+    velocity-limit: 40
+    keys:
+      - name: demo-bound
+        secret: ${ATO_SERVICE_KEY_BOUND:atos_demo_bound_key_please_rotate}
+        scopes: audit:read,tokens:issue,secrets:scan
+        allowed-cidrs: 203.0.113.0/24,10.0.0.0/8,127.0.0.0/8
+      - name: demo-watch
+        secret: ${ATO_SERVICE_KEY_WATCH:atos_demo_watch_key_please_rotate}
+        scopes: audit:read,tokens:issue
+        allowed-cidrs: ""
   market:
     listing-burst-threshold: 10
     listing-burst-window: 15m

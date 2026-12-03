@@ -7,4 +7,4 @@ out/
 .project
 .settings/
 *.log
-demo-output.txt
+/demo-output.txt

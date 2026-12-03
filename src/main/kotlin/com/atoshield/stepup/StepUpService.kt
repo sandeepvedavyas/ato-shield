@@ -15,6 +15,7 @@ import com.atoshield.domain.StepUpChallengeRepository
 import com.atoshield.domain.UserAccount
 import com.atoshield.domain.UserAccountRepository
 import com.atoshield.domain.WebAuthnCredentialRepository
+import com.atoshield.guard.RateGuard
 import com.atoshield.metrics.SecurityMetrics
 import com.atoshield.notify.NotificationService
 import com.atoshield.policy.StepUpMethods
@@ -31,6 +32,11 @@ data class IssuedChallenge(
     val expiresAt: Instant,
 )
 
+data class VerifiedStepUp(
+    val stepUpUntil: Instant,
+    val sessionToken: String,
+)
+
 @Service
 class StepUpService(
     private val challenges: StepUpChallengeRepository,
@@ -40,6 +46,7 @@ class StepUpService(
     private val notifications: NotificationService,
     private val activation: SessionActivation,
     private val audit: AuditService,
+    private val rateGuard: RateGuard,
     private val properties: AtoProperties,
     private val clock: Clock,
     private val metrics: SecurityMetrics,
@@ -60,8 +67,27 @@ class StepUpService(
         return StepUpMethods.available(enrolled, strong, properties.stepUp.requirePasskeyWhenEnrolled)
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = [ApiException::class])
     fun issueOtp(user: UserAccount, session: AuthSession, purpose: String, decision: String): IssuedChallenge {
+        val issued = rateGuard.hit("otp:user:${user.id}", properties.stepUp.fatigueWindow)
+        if (issued > properties.stepUp.fatigueMax) {
+            if (issued == properties.stepUp.fatigueMax.toLong() + 1L) {
+                audit.append(
+                    user.id,
+                    "MFA_FATIGUE",
+                    "user",
+                    user.id.toString(),
+                    mapOf("issued" to issued, "purpose" to purpose),
+                )
+                notifications.mfaFatigue(user, issued.toInt())
+                metrics.increment("ato.mfa.fatigue")
+            }
+            throw ApiException(
+                HttpStatus.TOO_MANY_REQUESTS,
+                "MFA_FATIGUE",
+                "Too many verification codes were requested. Wait before trying again, and review recent sign-in mail.",
+            )
+        }
         val code = Tokens.otpCode()
         val now = clock.instant()
         val saved = challenges.save(
@@ -80,19 +106,25 @@ class StepUpService(
         return IssuedChallenge(saved.id, methods(user.id, decision), saved.expiresAt)
     }
 
-    @Transactional
-    fun verifyOtp(principal: DealerPrincipal, challengeId: UUID, code: String): Instant {
+    @Transactional(noRollbackFor = [ApiException::class])
+    fun verifyOtp(principal: DealerPrincipal, challengeId: UUID, code: String): VerifiedStepUp {
         val challenge = challenges.findById(challengeId).orElseThrow {
             ApiException(HttpStatus.UNAUTHORIZED, "STEP_UP_FAILED", "That code is not valid.")
         }
-        if (challenge.sessionId != principal.sessionId || challenge.consumedAt != null) {
-            metrics.increment("ato.stepup.verified", "method", "EMAIL_OTP", "result", "failed")
-            throw ApiException(HttpStatus.UNAUTHORIZED, "STEP_UP_FAILED", "That code is not valid.")
+        if (challenge.sessionId != principal.sessionId) {
+            audit.append(principal.userId, "OTP_NOT_BOUND", "session", principal.sessionId.toString(), mapOf("challenge" to challengeId.toString()))
+            metrics.increment("ato.stepup.verified", "method", "EMAIL_OTP", "result", "unbound")
+            throw ApiException(HttpStatus.UNAUTHORIZED, "OTP_NOT_BOUND", "That code is not valid for this session.")
+        }
+        if (challenge.consumedAt != null) {
+            audit.append(principal.userId, "OTP_REPLAY", "session", principal.sessionId.toString(), mapOf("challenge" to challengeId.toString()))
+            metrics.increment("ato.otp.replay")
+            throw ApiException(HttpStatus.UNAUTHORIZED, "OTP_REPLAY", "That code was already used.")
         }
         if (!challenge.expiresAt.isAfter(clock.instant()) || challenge.attempts >= properties.stepUp.maxAttempts) {
             challenge.consumedAt = clock.instant()
-            metrics.increment("ato.stepup.verified", "method", "EMAIL_OTP", "result", "failed")
-            throw ApiException(HttpStatus.UNAUTHORIZED, "STEP_UP_FAILED", "That code is not valid.")
+            metrics.increment("ato.otp.locked")
+            throw ApiException(HttpStatus.UNAUTHORIZED, "OTP_LOCKED", "That code is no longer valid.")
         }
         val expected = Hashes.hmacSha256(properties.otpPepper, code)
         val actual = challenge.codeHash?.let { hexToBytes(it) } ?: ByteArray(0)
@@ -100,26 +132,52 @@ class StepUpService(
             challenge.attempts += 1
             if (challenge.attempts >= properties.stepUp.maxAttempts) {
                 challenge.consumedAt = clock.instant()
+                audit.append(principal.userId, "OTP_LOCKED", "session", principal.sessionId.toString(), mapOf("method" to "EMAIL_OTP"))
+                notifications.mfaLocked(loadUser(principal.userId))
+                metrics.increment("ato.otp.locked")
+                throw ApiException(HttpStatus.UNAUTHORIZED, "OTP_LOCKED", "Too many wrong codes. Request a new one.")
             }
             audit.append(principal.userId, "STEP_UP_FAILED", "session", principal.sessionId.toString(), mapOf("method" to "EMAIL_OTP"))
             metrics.increment("ato.stepup.verified", "method", "EMAIL_OTP", "result", "failed")
             throw ApiException(HttpStatus.UNAUTHORIZED, "STEP_UP_FAILED", "That code is not valid.")
         }
         challenge.consumedAt = clock.instant()
+        challenge.succeeded = true
         val session = sessions.findById(principal.sessionId).orElseThrow()
-        activation.activate(session)
-        audit.append(principal.userId, "STEP_UP_SUCCEEDED", "session", session.id.toString(), mapOf("method" to "EMAIL_OTP", "purpose" to challenge.purpose))
+        val rotated = activation.activate(session)
+        session.stepUpPurpose = challenge.purpose
+        audit.append(
+            principal.userId,
+            "STEP_UP_SUCCEEDED",
+            "session",
+            session.id.toString(),
+            mapOf("method" to "EMAIL_OTP", "purpose" to challenge.purpose, "sessionRotated" to true),
+        )
         metrics.increment("ato.stepup.verified", "method", "EMAIL_OTP", "result", "success")
-        return session.stepUpUntil ?: clock.instant()
+        return VerifiedStepUp(session.stepUpUntil ?: clock.instant(), rotated)
     }
 
     @Transactional
-    fun markPasskey(principal: DealerPrincipal): Instant {
+    fun markPasskey(principal: DealerPrincipal): VerifiedStepUp {
         val session = sessions.findById(principal.sessionId).orElseThrow()
-        activation.activate(session)
-        audit.append(principal.userId, "STEP_UP_SUCCEEDED", "session", session.id.toString(), mapOf("method" to "PASSKEY"))
+        val rotated = activation.activate(session)
+        session.stepUpPurpose = "PASSKEY"
+        audit.append(principal.userId, "STEP_UP_SUCCEEDED", "session", session.id.toString(), mapOf("method" to "PASSKEY", "sessionRotated" to true))
         metrics.increment("ato.stepup.verified", "method", "PASSKEY", "result", "success")
-        return session.stepUpUntil ?: clock.instant()
+        return VerifiedStepUp(session.stepUpUntil ?: clock.instant(), rotated)
+    }
+
+    fun requirePurpose(principal: DealerPrincipal, purpose: String): AuthSession {
+        val session = requireFresh(principal)
+        if (session.stepUpPurpose != purpose) {
+            metrics.increment("ato.sensitive.blocked", "action", "STEP_UP_PURPOSE")
+            throw ApiException(
+                HttpStatus.FORBIDDEN,
+                "STEP_UP_PURPOSE",
+                "This action needs a fresh step-up issued for $purpose.",
+            )
+        }
+        return session
     }
 
     fun isFresh(principal: DealerPrincipal): Boolean {
